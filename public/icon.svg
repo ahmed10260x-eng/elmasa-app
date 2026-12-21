@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="108" fill="#0B192C"/>
+  <!-- Geometric diamond mark representing Al-Masa -->
+  <polygon points="256,104 392,226 256,412 120,226" fill="#0369A1"/>
+  <polygon points="256,104 328,226 256,412 184,226" fill="#0EA5E9" opacity="0.9"/>
+  <polygon points="256,104 392,226 120,226" fill="#7DD3FC" opacity="0.65"/>
+  <!-- Inner white facet water drop -->
+  <path d="M256 188 C256 188 214 242 214 274 C214 297.2 232.8 316 256 316 C279.2 316 298 297.2 298 274 C298 242 256 188 256 188 Z" fill="#FFFFFF"/>
+</svg>
