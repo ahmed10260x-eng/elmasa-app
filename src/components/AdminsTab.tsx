@@ -62,6 +62,7 @@ export function AdminsTab({
     orders: true,
     technicians: false,
     finance: false,
+    partners: false,
   });
 
   const [busy, setBusy] = useState(false);
@@ -78,7 +79,7 @@ export function AdminsTab({
     setRole('super_admin');
     setDisplayName('المدير العام');
     setUsername(DEFAULT_ADMIN_USERNAME);
-    setPermissions({ orders: true, technicians: true, finance: true });
+    setPermissions({ orders: true, technicians: true, finance: true, partners: true });
     setError(null);
   };
 
@@ -112,14 +113,15 @@ export function AdminsTab({
     const finalRole: AdminRole = isOwnerGoogle ? role : 'sub_admin';
     const finalPerms: AdminPermissions =
       finalRole === 'super_admin'
-        ? { orders: true, technicians: true, finance: true }
+        ? { orders: true, technicians: true, finance: true, partners: true }
         : permissions;
 
     if (
       finalRole === 'sub_admin' &&
       !finalPerms.orders &&
       !finalPerms.technicians &&
-      !finalPerms.finance
+      !finalPerms.finance &&
+      !finalPerms.partners
     ) {
       setError('اختر صلاحية واحدة على الأقل للمشرف الفرعي.');
       return;
@@ -152,7 +154,7 @@ export function AdminsTab({
       setUsername('');
       setPassword('');
       setRole('sub_admin');
-      setPermissions({ orders: true, technicians: false, finance: false });
+      setPermissions({ orders: true, technicians: false, finance: false, partners: false });
     } catch (err) {
       const msg = mapAuthErrorMessage(err);
       if (msg === 'OPERATION_NOT_ALLOWED') {
@@ -448,6 +450,17 @@ export function AdminsTab({
               />
               <span>المالية والنسب</span>
             </label>
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(permissions.partners)}
+                onChange={(e) =>
+                  setPermissions((p) => ({ ...p, partners: e.target.checked }))
+                }
+                className="w-4 h-4 accent-[#0369A1]"
+              />
+              <span>المعارض والشركاء</span>
+            </label>
           </div>
         )}
 
@@ -530,6 +543,7 @@ export function AdminsTab({
                             { key: 'orders', label: 'الطلبات' },
                             { key: 'technicians', label: 'الفنيون' },
                             { key: 'finance', label: 'المالية' },
+                            { key: 'partners', label: 'المعارض' },
                           ] as { key: keyof AdminPermissions; label: string }[]
                         ).map((perm) => (
                           <label
@@ -541,7 +555,7 @@ export function AdminsTab({
                             <input
                               type="checkbox"
                               disabled={!canModify || isBusyRow}
-                              checked={admin.permissions[perm.key]}
+                              checked={Boolean(admin.permissions[perm.key])}
                               onChange={() =>
                                 void handleTogglePermission(admin, perm.key)
                               }

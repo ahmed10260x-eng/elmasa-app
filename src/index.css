@@ -3,13 +3,15 @@
 @theme {
   --font-display: "Cairo", system-ui, sans-serif;
   --font-sans: "IBM Plex Sans Arabic", system-ui, sans-serif;
-  --color-ink: #0B192C;
-  --color-canvas: #F7F8FA;
+  --color-ink: #0F2A2E;
+  --color-canvas: #F4F2EC;
   --color-surface: #FFFFFF;
-  --color-accent: #0369A1;
-  --color-accent-hover: #075985;
-  --color-slate-line: #E2E8F0;
-  --color-muted: #526071;
+  --color-accent: #0F766E;
+  --color-accent-hover: #0D5F59;
+  --color-teal: #0F4C50;
+  --color-gold: #B45309;
+  --color-slate-line: #E0DDD5;
+  --color-muted: #526163;
   --color-thermal: #C2410C;
 }
 
@@ -19,6 +21,17 @@
     font-family: var(--font-sans);
     background-color: var(--color-canvas);
     color: var(--color-ink);
+  }
+
+  body {
+    min-height: 100vh;
+    background-color: #f4f2ec;
+    background-image:
+      radial-gradient(at 10% 8%, rgba(15, 118, 110, 0.1) 0px, transparent 50%),
+      radial-gradient(at 90% 10%, rgba(180, 83, 9, 0.08) 0px, transparent 48%),
+      radial-gradient(at 80% 92%, rgba(13, 148, 136, 0.08) 0px, transparent 48%),
+      radial-gradient(at 14% 90%, rgba(217, 119, 6, 0.07) 0px, transparent 46%);
+    background-attachment: fixed;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -35,6 +48,32 @@
   }
 }
 
+.almasa-hero-surface {
+  background-image:
+    radial-gradient(at 15% 18%, rgba(45, 212, 191, 0.18) 0px, transparent 52%),
+    radial-gradient(at 88% 82%, rgba(245, 158, 11, 0.16) 0px, transparent 48%),
+    linear-gradient(135deg, #0b2629 0%, #0f4448 56%, #0f766e 100%);
+}
+
+.almasa-glass-card {
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+}
+
+.almasa-brand-gradient {
+  background: linear-gradient(120deg, #0b2629 0%, #0f766e 60%, #b45309 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.almasa-brand-gradient-light {
+  background: linear-gradient(120deg, #ffffff 0%, #99f6e4 58%, #fde68a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -47,6 +86,10 @@
 }
 
 @media print {
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+  }
   body * {
     visibility: hidden;
   }

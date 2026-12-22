@@ -6,17 +6,24 @@ import {
   signOut,
 } from 'firebase/auth';
 import {
+  Briefcase,
+  CheckCircle2,
   Eye,
   EyeOff,
   FileText,
+  Gavel,
+  ImagePlus,
   Loader2,
   LogOut,
   MessageCircle,
   Phone,
+  Printer,
+  Receipt,
   RefreshCw,
   Star,
   UserPlus,
   Wallet,
+  X,
 } from 'lucide-react';
 import {
   auth,
@@ -26,6 +33,9 @@ import {
   usernameToAuthEmail,
 } from '../firebase';
 import {
+  OrderBid,
+  PAYMENT_PROOF_STATUS_LABELS,
+  PublicOrder,
   REGISTRATION_STATUS_LABELS,
   RequestStatus,
   ServiceRequest,
@@ -35,20 +45,31 @@ import {
   WHATSAPP_DISPLAY,
 } from '../data/services';
 import {
+  acceptAssignedOrderByTechnician,
   buildPlainWhatsAppUrl,
+  buildTechnicianInvoiceWhatsAppUrl,
   buildWhatsAppDirectUrl,
+  completeOrderByTechnician,
+  compressReceiptImage,
+  fetchBidsForOrder,
+  fetchOpenPublicOrders,
   fetchOrdersForTechnician,
   fetchReviewsForTechnician,
   fetchTechnicianProfileByAuthUid,
+  submitTechnicianBid,
+  submitTechnicianPaymentProof,
   toggleTechnicianOwnAvailability,
   updateServiceRequestStatusInFirestore,
 } from '../services/requestsApi';
+import { BrandLogo } from './BrandLogo';
 import { ContractModal } from './ContractModal';
 import { EmailPasswordSetupBanner } from './EmailPasswordSetupBanner';
 
 interface TechnicianPortalPageProps {
   onRegisterNew: () => void;
 }
+
+type TechTab = 'market' | 'assigned' | 'reviews';
 
 export function TechnicianPortalPage({
   onRegisterNew,
@@ -64,12 +85,40 @@ export function TechnicianPortalPage({
 
   const [profile, setProfile] = useState<Technician | null>(null);
   const [orders, setOrders] = useState<ServiceRequest[]>([]);
+  const [openOrders, setOpenOrders] = useState<PublicOrder[]>([]);
+  const [myBidsMap, setMyBidsMap] = useState<Record<string, OrderBid>>({});
   const [reviews, setReviews] = useState<TechnicianReview[]>([]);
+  const [activeTab, setActiveTab] = useState<TechTab>('market');
+
+  // Bid draft state per order
+  const [activeBidOrderRef, setActiveBidOrderRef] = useState<string | null>(null);
+  const [bidPrice, setBidPrice] = useState('');
+  const [bidMessage, setBidMessage] = useState('');
+  const [bidBusy, setBidBusy] = useState(false);
+  const [bidNotice, setBidNotice] = useState<string | null>(null);
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [availBusy, setAvailBusy] = useState(false);
   const [showContract, setShowContract] = useState(false);
+
+  // Invoice modal state (customer-facing, zero commission mention)
+  const [invoiceOrder, setInvoiceOrder] = useState<ServiceRequest | null>(null);
+  const [invoiceAmount, setInvoiceAmount] = useState('');
+  const [invoiceNotes, setInvoiceNotes] = useState('');
+
+  // Complete job drawer state
+  const [completingOrderId, setCompletingOrderId] = useState<string | null>(null);
+  const [collectedAmount, setCollectedAmount] = useState('');
+
+  // Payment proof upload state
+  const [proofOrderId, setProofOrderId] = useState<string | null>(null);
+  const [proofPreview, setProofPreview] = useState<string | null>(null);
+  const [proofNote, setProofNote] = useState('');
+  const [proofBusy, setProofBusy] = useState(false);
+  const [proofError, setProofError] = useState<string | null>(null);
+  const [viewingProofImage, setViewingProofImage] = useState<string | null>(null);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (currentUser) => {
@@ -90,15 +139,36 @@ export function TechnicianPortalPage({
         techProfile.registrationStatus === 'approved' &&
         techProfile.accountActive !== false
       ) {
-        const [techOrders, techReviews] = await Promise.all([
+        const [techOrders, techReviews, marketOrders] = await Promise.all([
           fetchOrdersForTechnician(uid),
           fetchReviewsForTechnician(uid),
+          fetchOpenPublicOrders(),
         ]);
         setOrders(techOrders);
         setReviews(techReviews);
+        setOpenOrders(marketOrders);
+
+        const bidEntries = await Promise.all(
+          marketOrders.slice(0, 30).map(async (po) => {
+            try {
+              const bids = await fetchBidsForOrder(po.referenceCode);
+              const mine = bids.find((b) => b.technicianAuthUid === uid);
+              return mine ? ([po.referenceCode, mine] as const) : null;
+            } catch {
+              return null;
+            }
+          })
+        );
+        const nextMap: Record<string, OrderBid> = {};
+        for (const entry of bidEntries) {
+          if (entry) nextMap[entry[0]] = entry[1];
+        }
+        setMyBidsMap(nextMap);
       } else {
         setOrders([]);
         setReviews([]);
+        setOpenOrders([]);
+        setMyBidsMap({});
       }
     } catch {
       setError('تعذر تحميل بياناتك حالياً. حاول مرة أخرى.');
@@ -114,6 +184,8 @@ export function TechnicianPortalPage({
       setProfile(null);
       setOrders([]);
       setReviews([]);
+      setOpenOrders([]);
+      setMyBidsMap({});
     }
   }, [authReady, user, loadPortalData]);
 
@@ -155,6 +227,8 @@ export function TechnicianPortalPage({
     setProfile(null);
     setOrders([]);
     setReviews([]);
+    setOpenOrders([]);
+    setMyBidsMap({});
     setError(null);
   };
 
@@ -184,6 +258,199 @@ export function TechnicianPortalPage({
       setError('تعذر تحديث حالة الطلب.');
     } finally {
       setBusyOrderId(null);
+    }
+  };
+
+  const handleAcceptAssignedOrder = async (order: ServiceRequest) => {
+    setBusyOrderId(order.id);
+    setError(null);
+    setBidNotice(null);
+    try {
+      await acceptAssignedOrderByTechnician(order);
+      const nextStatus: RequestStatus =
+        order.status === 'completed' ? 'completed' : 'confirmed';
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === order.id
+            ? { ...o, acceptedByTech: true, status: nextStatus }
+            : o
+        )
+      );
+      setBidNotice(
+        `تم قبول الطلب ${order.referenceCode} بنجاح وإخطار العميل والإدارة.`
+      );
+    } catch {
+      setError('تعذر تسجيل قبول الطلب حالياً. حاول مرة أخرى.');
+    } finally {
+      setBusyOrderId(null);
+    }
+  };
+
+  const openInvoiceModal = (order: ServiceRequest) => {
+    setInvoiceOrder(order);
+    setInvoiceAmount(order.jobAmount && order.jobAmount > 0 ? String(order.jobAmount) : '');
+    setInvoiceNotes('');
+  };
+
+  const openCompleteJobForm = (order: ServiceRequest) => {
+    setCompletingOrderId(order.id);
+    setCollectedAmount(
+      order.jobAmount && order.jobAmount > 0 ? String(order.jobAmount) : ''
+    );
+    setError(null);
+    setBidNotice(null);
+  };
+
+  const handleCompleteJobSubmit = async (
+    e: React.FormEvent,
+    order: ServiceRequest
+  ) => {
+    e.preventDefault();
+    const amountNum = Math.round(Number(collectedAmount) || 0);
+    if (amountNum <= 0) {
+      setError('أدخل المبلغ الذي تم تحصيله من العميل.');
+      return;
+    }
+    const rate = order.commissionRate ?? profile?.commissionRate ?? 15;
+    setBusyOrderId(order.id);
+    setError(null);
+    setBidNotice(null);
+    try {
+      const saved = await completeOrderByTechnician(order, amountNum, rate);
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === order.id
+            ? {
+                ...o,
+                status: 'completed',
+                acceptedByTech: true,
+                jobAmount: saved.jobAmount,
+                commissionRate: saved.commissionRate,
+                companyShare: saved.companyShare,
+                paymentProofStatus:
+                  o.paymentProofStatus === 'submitted' ||
+                  o.paymentProofStatus === 'verified'
+                    ? o.paymentProofStatus
+                    : 'awaiting_transfer',
+              }
+            : o
+        )
+      );
+      setCompletingOrderId(null);
+      setCollectedAmount('');
+      setProofOrderId(order.id);
+      setProofPreview(null);
+      setProofNote('');
+      setProofError(null);
+      setBidNotice(
+        `تم إنهاء العمل للطلب ${order.referenceCode}. نسبة التطبيق المستحقة: ${saved.companyShare.toLocaleString('ar-EG')} ج.م — يرجى رفع صورة تأكيد التحويل.`
+      );
+    } catch {
+      setError('تعذر حفظ إنهاء العمل والمبلغ. حاول مرة أخرى.');
+    } finally {
+      setBusyOrderId(null);
+    }
+  };
+
+  const handleSelectProofFile = async (
+    orderId: string,
+    file: File | undefined
+  ) => {
+    if (!file) return;
+    setProofOrderId(orderId);
+    setProofError(null);
+    if (!file.type.startsWith('image/')) {
+      setProofError('يرجى اختيار ملف صورة (JPG / PNG / WebP).');
+      return;
+    }
+    try {
+      const compressed = await compressReceiptImage(file);
+      setProofPreview(compressed);
+    } catch {
+      setProofError('تعذر ضغط الصورة أو حجمها كبير جداً. جرّب لقطة شاشة أوضح.');
+    }
+  };
+
+  const handleUploadPaymentProof = async (order: ServiceRequest) => {
+    if (!proofPreview || proofOrderId !== order.id) {
+      setProofError('اختر صورة إيصال التحويل أولاً.');
+      return;
+    }
+    setProofBusy(true);
+    setProofError(null);
+    setBidNotice(null);
+    try {
+      await submitTechnicianPaymentProof(order.id, proofPreview, proofNote.trim());
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === order.id
+            ? {
+                ...o,
+                paymentProofData: proofPreview,
+                paymentProofNote: proofNote.trim(),
+                paymentProofStatus: 'submitted',
+              }
+            : o
+        )
+      );
+      setProofOrderId(null);
+      setProofPreview(null);
+      setProofNote('');
+      setBidNotice(
+        `تم رفع صورة إيصال التحويل للطلب ${order.referenceCode} وبانتظار مراجعة واعتماد الإدارة.`
+      );
+    } catch {
+      setProofError('تعذر إرسال صورة الإيصال حالياً. حاول مرة أخرى.');
+    } finally {
+      setProofBusy(false);
+    }
+  };
+
+  const openBidEditor = (po: PublicOrder) => {
+    const existing = myBidsMap[po.referenceCode];
+    setActiveBidOrderRef(po.referenceCode);
+    setBidPrice(existing ? String(existing.proposedPrice) : '');
+    setBidMessage(existing ? existing.message : '');
+    setBidNotice(null);
+    setError(null);
+  };
+
+  const handleSubmitBid = async (e: React.FormEvent, po: PublicOrder) => {
+    e.preventDefault();
+    if (!profile) return;
+    const priceNum = Number(bidPrice) || 0;
+    if (priceNum <= 0) {
+      setError('أدخل سعراً مقترحاً صحيحاً.');
+      return;
+    }
+    setBidBusy(true);
+    setError(null);
+    setBidNotice(null);
+    try {
+      const existing = myBidsMap[po.referenceCode] ?? null;
+      const saved = await submitTechnicianBid({
+        publicOrder: po,
+        technician: profile,
+        proposedPrice: priceNum,
+        message: bidMessage.trim() || 'جاهز للتنفيذ بأعلى جودة والتزام بالموعد.',
+        existingBid: existing,
+      });
+      setMyBidsMap((prev) => ({ ...prev, [po.referenceCode]: saved }));
+      if (!existing) {
+        setOpenOrders((prev) =>
+          prev.map((o) =>
+            o.referenceCode === po.referenceCode
+              ? { ...o, bidsCount: (o.bidsCount ?? 0) + 1 }
+              : o
+          )
+        );
+      }
+      setActiveBidOrderRef(null);
+      setBidNotice(`تم إرسال عرضك للطلب ${po.referenceCode} بنجاح.`);
+    } catch {
+      setError('تعذر إرسال عرض السعر حالياً. حاول مرة أخرى.');
+    } finally {
+      setBidBusy(false);
     }
   };
 
@@ -222,16 +489,21 @@ export function TechnicianPortalPage({
     return Math.round((sum / reviews.length) * 10) / 10;
   }, [reviews]);
 
+  const commissionRate = profile?.commissionRate ?? 15;
+  const bidPriceNum = Number(bidPrice) || 0;
+  const bidAppFee = Math.round(((bidPriceNum * commissionRate) / 100) * 100) / 100;
+  const bidNetEarned = Math.max(0, Math.round((bidPriceNum - bidAppFee) * 100) / 100);
+
   return (
-    <main className="flex-1 py-8 sm:py-12 px-4 sm:px-6">
-      <div className="max-w-4xl mx-auto space-y-6">
+    <main className="flex-1 py-8 sm:py-10 px-4 sm:px-6">
+      <div className="max-w-5xl mx-auto space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="font-display text-2xl font-extrabold text-[#0B192C]">
-              بوابة الفنيين — شركة الماسة
+            <h1 className="text-2xl font-extrabold text-[#0F2A2E]">
+              بوابة الفنيين — الماسة
             </h1>
-            <p className="text-xs sm:text-sm text-[#526071] mt-0.5">
-              تابع طلباتك الموجهة، عقدك، تقييمات العملاء، وحساب النسب المالية.
+            <p className="text-xs sm:text-sm text-[#5B6B6D] mt-0.5">
+              استعرض الطلبات المتاحة، قدّم عرض سعرك وتفاوض، وتابع طلباتك وتقييماتك.
             </p>
           </div>
 
@@ -240,7 +512,7 @@ export function TechnicianPortalPage({
               <button
                 type="button"
                 onClick={() => void handleSignOut()}
-                className="h-10 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#526071] hover:text-[#0B192C] border border-[#CBD5E1] bg-white rounded-lg cursor-pointer"
+                className="h-10 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#5B6B6D] hover:text-[#0F2A2E] border border-[#E5E0D5] bg-white rounded-lg cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>خروج</span>
@@ -249,7 +521,7 @@ export function TechnicianPortalPage({
             <button
               type="button"
               onClick={onRegisterNew}
-              className="h-10 px-3.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0369A1] border border-[#BAE6FD] bg-[#F0F9FF] hover:bg-[#E0F2FE] rounded-lg cursor-pointer"
+              className="h-10 px-3.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F766E] border border-[#0F766E]/25 bg-[#0F766E]/8 hover:bg-[#0F766E]/12 rounded-lg cursor-pointer"
             >
               <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>تسجيل فني جديد</span>
@@ -257,19 +529,19 @@ export function TechnicianPortalPage({
           </div>
         </div>
 
-        <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 sm:p-8">
+        <div className="bg-white border border-[#E5E0D5] rounded-2xl p-5 sm:p-8 shadow-xs">
           {!authReady ? (
-            <div className="flex items-center justify-center py-14 text-sm text-[#526071] gap-2">
-              <Loader2 className="w-5 h-5 animate-spin text-[#0369A1]" />
+            <div className="flex items-center justify-center py-14 text-sm text-[#5B6B6D] gap-2">
+              <Loader2 className="w-5 h-5 animate-spin text-[#0F766E]" />
               <span>جاري التحميل...</span>
             </div>
           ) : !user ? (
             <div className="max-w-md mx-auto py-6 space-y-5">
               <div className="text-center space-y-1.5">
-                <h2 className="font-display text-xl font-bold text-[#0B192C]">
+                <h2 className="text-xl font-bold text-[#0F2A2E]">
                   تسجيل دخول الفني
                 </h2>
-                <p className="text-xs sm:text-sm text-[#526071]">
+                <p className="text-xs sm:text-sm text-[#5B6B6D]">
                   استخدم اسم المستخدم وكلمة المرور الخاصة بك.
                 </p>
               </div>
@@ -280,7 +552,7 @@ export function TechnicianPortalPage({
                 <div>
                   <label
                     htmlFor="tech-login-username"
-                    className="block text-xs font-medium text-[#526071] mb-1.5"
+                    className="block text-xs font-medium text-[#5B6B6D] mb-1.5"
                   >
                     اسم المستخدم
                   </label>
@@ -292,14 +564,14 @@ export function TechnicianPortalPage({
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder="مثال: ali_tech"
-                    className="w-full h-11 px-3.5 bg-[#F7F8FA] border border-[#CBD5E1] rounded-lg text-sm text-[#0B192C] text-right focus:bg-white focus:border-[#0369A1]"
+                    className="w-full h-11 px-3.5 bg-[#FAF9F6] border border-[#E5E0D5] rounded-lg text-sm text-[#0F2A2E] text-right focus:bg-white focus:border-[#0F766E]"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="tech-login-password"
-                    className="block text-xs font-medium text-[#526071] mb-1.5"
+                    className="block text-xs font-medium text-[#5B6B6D] mb-1.5"
                   >
                     كلمة المرور
                   </label>
@@ -312,13 +584,13 @@ export function TechnicianPortalPage({
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full h-11 pr-3.5 pl-10 bg-[#F7F8FA] border border-[#CBD5E1] rounded-lg text-sm text-[#0B192C] text-right focus:bg-white focus:border-[#0369A1]"
+                      className="w-full h-11 pr-3.5 pl-10 bg-[#FAF9F6] border border-[#E5E0D5] rounded-lg text-sm text-[#0F2A2E] text-right focus:bg-white focus:border-[#0F766E]"
                     />
                     <button
                       type="button"
                       aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
                       onClick={() => setShowPassword((p) => !p)}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0B192C] cursor-pointer"
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-[#5B6B6D] hover:text-[#0F2A2E] cursor-pointer"
                     >
                       {showPassword ? (
                         <EyeOff className="w-4 h-4" />
@@ -338,35 +610,35 @@ export function TechnicianPortalPage({
                 <button
                   type="submit"
                   disabled={authBusy}
-                  className="w-full h-11 inline-flex items-center justify-center gap-2 text-sm font-bold text-white bg-[#0369A1] hover:bg-[#075985] rounded-lg cursor-pointer disabled:opacity-60"
+                  className="w-full h-11 inline-flex items-center justify-center gap-2 text-sm font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-lg cursor-pointer disabled:opacity-60"
                 >
                   {authBusy && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>دخول لبوابة الفني</span>
                 </button>
               </form>
 
-              <p className="text-center text-xs text-[#526071]">
+              <p className="text-center text-xs text-[#5B6B6D]">
                 لسه جديد معانا؟{' '}
                 <button
                   type="button"
                   onClick={onRegisterNew}
-                  className="font-semibold text-[#0369A1] hover:underline cursor-pointer"
+                  className="font-semibold text-[#0F766E] hover:underline cursor-pointer"
                 >
                   سجّل حساب فني جديد واقرأ العقد
                 </button>
               </p>
             </div>
           ) : loading && !profile ? (
-            <div className="flex items-center justify-center py-14 text-sm text-[#526071] gap-2">
-              <Loader2 className="w-5 h-5 animate-spin text-[#0369A1]" />
+            <div className="flex items-center justify-center py-14 text-sm text-[#5B6B6D] gap-2">
+              <Loader2 className="w-5 h-5 animate-spin text-[#0F766E]" />
               <span>جاري جلب بيانات حسابك...</span>
             </div>
           ) : !profile ? (
             <div className="text-center py-10 space-y-4">
-              <p className="font-display font-bold text-[#0B192C]">
+              <p className="font-bold text-[#0F2A2E]">
                 هذا الحساب غير مرتبط بملف فني
               </p>
-              <p className="text-xs sm:text-sm text-[#526071]">
+              <p className="text-xs sm:text-sm text-[#5B6B6D]">
                 تواصل مع إدارة الماسة ({WHATSAPP_DISPLAY}) أو سجّل كفني جديد.
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2">
@@ -381,7 +653,7 @@ export function TechnicianPortalPage({
                 <button
                   type="button"
                   onClick={() => void handleSignOut()}
-                  className="px-4 py-2 text-xs font-medium text-[#0B192C] border border-[#CBD5E1] rounded-lg cursor-pointer"
+                  className="px-4 py-2 text-xs font-medium text-[#0F2A2E] border border-[#E5E0D5] rounded-lg cursor-pointer"
                 >
                   تسجيل خروج
                 </button>
@@ -395,12 +667,12 @@ export function TechnicianPortalPage({
                   ? 'الحساب موقوف مؤقتاً من الإدارة'
                   : REGISTRATION_STATUS_LABELS[profile.registrationStatus]}
               </div>
-              <h2 className="font-display text-xl font-bold text-[#0B192C]">
+              <h2 className="text-xl font-bold text-[#0F2A2E]">
                 مرحباً أ/ {profile.name}
               </h2>
-              <p className="text-sm text-[#526071] max-w-md mx-auto leading-relaxed">
+              <p className="text-sm text-[#5B6B6D] max-w-md mx-auto leading-relaxed">
                 {profile.registrationStatus === 'pending_review'
-                  ? 'طلب انضمامك قيد المراجعة من الإدارة. فور الاعتماد ستظهر لك هنا الطلبات الموجهة وحساب النسب المالية.'
+                  ? 'طلب انضمامك قيد المراجعة من الإدارة. فور الاعتماد ستظهر لك هنا الطلبات المتاحة لتقديم عروض أسعارك.'
                   : profile.registrationStatus === 'rejected'
                     ? 'لم يتم اعتماد الطلب في الوقت الحالي. يمكنك التواصل مع الإدارة للاستفسار.'
                     : 'تم إيقاف دخول الحساب مؤقتاً. تواصل مع إدارة الشركة للاستفسار.'}
@@ -409,7 +681,7 @@ export function TechnicianPortalPage({
                 <button
                   type="button"
                   onClick={() => setShowContract(true)}
-                  className="h-10 px-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0369A1] border border-[#BAE6FD] bg-[#F0F9FF] rounded-lg cursor-pointer"
+                  className="h-10 px-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F766E] border border-[#0F766E]/25 bg-[#0F766E]/8 rounded-lg cursor-pointer"
                 >
                   <FileText className="w-4 h-4" />
                   <span>عرض عقد الشراكة</span>
@@ -430,22 +702,22 @@ export function TechnicianPortalPage({
           ) : (
             <div className="space-y-6">
               {/* Profile header */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E2E8F0]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E5E0D5]">
                 <div>
-                  <div className="text-xs text-[#526071]">
+                  <div className="text-xs text-[#5B6B6D]">
                     <span className="font-semibold text-[#047857]">فني معتمد</span>
                     {' · '}
                     <span>{profile.specialty}</span>
                     {profile.username && (
                       <>
                         {' · '}
-                        <span dir="ltr" className="font-semibold text-[#0369A1]">
+                        <span dir="ltr" className="font-semibold text-[#0F766E]">
                           @{profile.username}
                         </span>
                       </>
                     )}
                   </div>
-                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0B192C] mt-1">
+                  <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F2A2E] mt-1">
                     أهلاً أ/ {profile.name}
                   </h2>
                 </div>
@@ -458,7 +730,7 @@ export function TechnicianPortalPage({
                     className={`h-9 px-3 text-xs font-semibold rounded-lg border cursor-pointer ${
                       profile.available
                         ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]'
-                        : 'bg-[#F7F8FA] border-[#CBD5E1] text-[#526071]'
+                        : 'bg-[#FAF9F6] border-[#E5E0D5] text-[#5B6B6D]'
                     }`}
                   >
                     الحالة: {profile.available ? 'متاح للطلبات' : 'مشغول حالياً'}
@@ -466,7 +738,7 @@ export function TechnicianPortalPage({
                   <button
                     type="button"
                     onClick={() => setShowContract(true)}
-                    className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0369A1] border border-[#BAE6FD] bg-[#F0F9FF] rounded-lg cursor-pointer"
+                    className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F766E] border border-[#0F766E]/25 bg-[#0F766E]/8 rounded-lg cursor-pointer"
                   >
                     <FileText className="w-3.5 h-3.5" />
                     <span>العقد</span>
@@ -476,7 +748,7 @@ export function TechnicianPortalPage({
                     disabled={loading}
                     onClick={() => user && void loadPortalData(user.uid)}
                     aria-label="تحديث"
-                    className="h-9 px-2.5 inline-flex items-center justify-center border border-[#CBD5E1] rounded-lg text-[#0B192C] cursor-pointer"
+                    className="h-9 px-2.5 inline-flex items-center justify-center border border-[#E5E0D5] rounded-lg text-[#0F2A2E] cursor-pointer"
                   >
                     <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
                   </button>
@@ -484,169 +756,650 @@ export function TechnicianPortalPage({
               </div>
 
               {error && (
-                <p className="text-xs text-[#B91C1C]" role="alert">
+                <p className="text-xs text-[#B91C1C] font-semibold" role="alert">
                   {error}
                 </p>
               )}
 
+              {bidNotice && (
+                <div className="p-3 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-xs font-semibold text-[#065F46] inline-flex items-center gap-2 w-full">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>{bidNotice}</span>
+                </div>
+              )}
+
               {/* Financial & rating summary */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E2E8F0]">
-                  <div className="text-xs text-[#526071]">طلباتي / المنفذة</div>
-                  <div className="font-display text-xl font-extrabold text-[#0B192C] tabular-nums mt-0.5">
-                    {orders.length} / {financeSummary.completedCount}
+                <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5E0D5]">
+                  <div className="text-xs text-[#5B6B6D]">طلبات متاحة الآن</div>
+                  <div className="text-xl font-extrabold text-[#0F766E] tabular-nums mt-0.5">
+                    {openOrders.length}
                   </div>
                 </div>
-                <div className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E2E8F0]">
-                  <div className="text-xs text-[#526071]">نسبة الشركة ({profile.commissionRate}%)</div>
-                  <div className="font-display text-xl font-extrabold text-[#B45309] tabular-nums mt-0.5">
+                <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5E0D5]">
+                  <div className="text-xs text-[#5B6B6D]">
+                    نسبة الشركة ({commissionRate}%)
+                  </div>
+                  <div className="text-xl font-extrabold text-[#B45309] tabular-nums mt-0.5">
                     {financeSummary.remaining.toLocaleString('ar-EG')} ج.م
                   </div>
-                  <div className="text-[11px] text-[#64748B]">المتبقي للسداد</div>
+                  <div className="text-[11px] text-[#5B6B6D]">المتبقي للسداد</div>
                 </div>
-                <div className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E2E8F0]">
-                  <div className="text-xs text-[#526071]">صافي دخلك</div>
-                  <div className="font-display text-xl font-extrabold text-[#047857] tabular-nums mt-0.5">
+                <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5E0D5]">
+                  <div className="text-xs text-[#5B6B6D]">صافي دخلك</div>
+                  <div className="text-xl font-extrabold text-[#047857] tabular-nums mt-0.5">
                     {financeSummary.netEarned.toLocaleString('ar-EG')} ج.م
                   </div>
                 </div>
-                <div className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E2E8F0]">
-                  <div className="text-xs text-[#526071]">تقييم العملاء</div>
-                  <div className="font-display text-xl font-extrabold text-[#0B192C] tabular-nums mt-0.5 inline-flex items-center gap-1">
-                    <Star className="w-4 h-4 fill-[#F59E0B] text-[#F59E0B]" />
+                <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5E0D5]">
+                  <div className="text-xs text-[#5B6B6D]">تقييم العملاء</div>
+                  <div className="text-xl font-extrabold text-[#0F2A2E] tabular-nums mt-0.5 inline-flex items-center gap-1">
+                    <Star className="w-4 h-4 fill-[#B45309] text-[#B45309]" />
                     <span>{reviews.length > 0 ? avgRating : '—'}</span>
                   </div>
-                  <div className="text-[11px] text-[#64748B]">({reviews.length} تقييم)</div>
+                  <div className="text-[11px] text-[#5B6B6D]">({reviews.length} تقييم)</div>
                 </div>
               </div>
 
-              {/* Assigned orders */}
-              <div className="space-y-3">
-                <h3 className="font-display text-base font-bold text-[#0B192C]">
-                  الطلبات الموجهة لك
-                </h3>
-                {orders.length === 0 ? (
-                  <div className="text-center py-8 text-sm text-[#526071] border border-dashed border-[#CBD5E1] rounded-xl">
-                    لا توجد طلبات موجهة لك حالياً.
-                  </div>
-                ) : (
-                  <div className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-xl px-4">
-                    {orders.map((order) => {
-                      const isBusy = busyOrderId === order.id;
-                      const amt = order.jobAmount ?? 0;
-                      const rate = order.commissionRate ?? profile.commissionRate;
-                      const share =
-                        typeof order.companyShare === 'number'
-                          ? order.companyShare
-                          : Math.round(((amt * rate) / 100) * 100) / 100;
-
-                      return (
-                        <article key={order.id} className="py-4 space-y-2.5">
-                          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                            <div className="space-y-1">
-                              <div className="flex flex-wrap items-center gap-2 text-xs text-[#526071]">
-                                <span dir="ltr" className="font-semibold text-[#0369A1] tabular-nums">
-                                  {order.referenceCode}
-                                </span>
-                                <span>·</span>
-                                <span className="font-semibold text-[#0B192C]">
-                                  {STATUS_LABELS[order.status]}
-                                </span>
-                                <span>·</span>
-                                <span className="tabular-nums">{order.preferredDate}</span>
-                              </div>
-                              <h4 className="font-display text-base font-bold text-[#0B192C]">
-                                {order.customerName} — {order.serviceTitle}
-                              </h4>
-                              <p className="text-xs sm:text-sm text-[#526071]">
-                                {order.area} · {order.address} · {order.preferredSlot}
-                              </p>
-                              {order.notes && (
-                                <p className="text-xs text-[#334155]">ملاحظات: {order.notes}</p>
-                              )}
-                              {amt > 0 && (
-                                <p className="text-xs text-[#334155] inline-flex items-center gap-1.5">
-                                  <Wallet className="w-3.5 h-3.5 text-[#0369A1]" />
-                                  <span>
-                                    القيمة: {amt.toLocaleString('ar-EG')} ج.م · نسبة الشركة ({rate}%):{' '}
-                                    {share.toLocaleString('ar-EG')} ج.م (
-                                    {order.commissionPaid ? 'مسددة' : 'غير مسددة'})
-                                  </span>
-                                </p>
-                              )}
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-2 shrink-0">
-                              {order.status !== 'cancelled' && (
-                                <select
-                                  aria-label={`تحديث حالة ${order.referenceCode}`}
-                                  value={order.status}
-                                  disabled={isBusy}
-                                  onChange={(e) =>
-                                    void handleOrderStatus(
-                                      order,
-                                      e.target.value as RequestStatus
-                                    )
-                                  }
-                                  className="h-9 px-2.5 bg-white border border-[#CBD5E1] rounded-lg text-xs font-medium cursor-pointer disabled:opacity-50"
-                                >
-                                  <option value="assigned">تم الاستلام</option>
-                                  <option value="confirmed">تم تأكيد الموعد</option>
-                                  <option value="completed">تم التنفيذ</option>
-                                </select>
-                              )}
-
-                              <a
-                                href={buildPlainWhatsAppUrl(
-                                  order.phone,
-                                  `مرحباً أ/ ${order.customerName}، معك ${profile.name} فني شركة الماسة للخدمات الفنية بخصوص طلبكم رقم ${order.referenceCode} (${order.serviceTitle}).`
-                                )}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-[#15803D] rounded-lg"
-                              >
-                                <MessageCircle className="w-3.5 h-3.5" />
-                                <span>واتساب العميل</span>
-                              </a>
-
-                              <a
-                                href={`tel:${order.phone}`}
-                                className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#0B192C] border border-[#CBD5E1] rounded-lg"
-                              >
-                                <Phone className="w-3.5 h-3.5" />
-                                <span>اتصال</span>
-                              </a>
-                            </div>
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                )}
+              {/* Navigation Tabs */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-[#E5E0D5]">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('market')}
+                  className={`px-4 py-2 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+                    activeTab === 'market'
+                      ? 'border-[#0F766E] text-[#0F766E] bg-[#0F766E]/5'
+                      : 'border-transparent text-[#5B6B6D] hover:text-[#0F2A2E]'
+                  }`}
+                >
+                  <Gavel className="w-4 h-4" />
+                  سوق الطلبات المتاحة ({openOrders.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('assigned')}
+                  className={`px-4 py-2 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+                    activeTab === 'assigned'
+                      ? 'border-[#0F766E] text-[#0F766E] bg-[#0F766E]/5'
+                      : 'border-transparent text-[#5B6B6D] hover:text-[#0F2A2E]'
+                  }`}
+                >
+                  <Briefcase className="w-4 h-4" />
+                  طلباتي الموجهة ({orders.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('reviews')}
+                  className={`px-4 py-2 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+                    activeTab === 'reviews'
+                      ? 'border-[#0F766E] text-[#0F766E] bg-[#0F766E]/5'
+                      : 'border-transparent text-[#5B6B6D] hover:text-[#0F2A2E]'
+                  }`}
+                >
+                  <Star className="w-4 h-4" />
+                  تقييماتي ({reviews.length})
+                </button>
               </div>
 
-              {/* Technician's own reviews */}
-              {reviews.length > 0 && (
-                <div className="space-y-3 pt-4 border-t border-[#E2E8F0]">
-                  <h3 className="font-display text-base font-bold text-[#0B192C]">
-                    تقييمات العملاء لأدائك
-                  </h3>
-                  <div className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded-xl px-4">
-                    {reviews.map((rev) => (
-                      <div key={rev.id} className="py-3 space-y-1 text-xs sm:text-sm">
-                        <div className="flex items-center justify-between gap-2">
-                          <span dir="ltr" className="text-xs text-[#526071] tabular-nums">
-                            {rev.referenceCode}
-                          </span>
-                          <span className="inline-flex items-center gap-1 font-bold text-[#B45309] tabular-nums">
-                            <Star className="w-3.5 h-3.5 fill-[#F59E0B] text-[#F59E0B]" />
-                            {rev.score} / 5
-                          </span>
+              {/* TAB 1: OPEN ORDER MARKET & BIDDING */}
+              {activeTab === 'market' && (
+                <div className="space-y-3">
+                  <p className="text-xs text-[#5B6B6D]">
+                    تُعرض الطلبات الجديدة بدون بيانات العميل الشخصية حفاظاً على الخصوصية. قدّم
+                    عرض سعرك للتفاوض؛ بعد قبول العميل وتأكيد الإدارة تظهر لك بيانات التواصل
+                    الكاملة. نسبة التطبيق الداخلية ({commissionRate}%).
+                  </p>
+                  {openOrders.length === 0 ? (
+                    <div className="text-center py-10 text-sm text-[#5B6B6D] border border-dashed border-[#E5E0D5] rounded-xl">
+                      لا توجد طلبات جديدة متاحة للمزايدة حالياً.
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {openOrders.map((po) => {
+                        const myBid = myBidsMap[po.referenceCode];
+                        const isEditing = activeBidOrderRef === po.referenceCode;
+                        return (
+                          <article
+                            key={po.referenceCode}
+                            className="border border-[#E5E0D5] rounded-xl p-4 bg-[#FAF9F6]/60 space-y-3"
+                          >
+                            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                              <div className="space-y-1">
+                                <div className="flex flex-wrap items-center gap-2 text-xs text-[#5B6B6D]">
+                                  <span dir="ltr" className="font-bold text-[#0F766E] tabular-nums">
+                                    {po.referenceCode}
+                                  </span>
+                                  <span>·</span>
+                                  <span className="tabular-nums">{po.preferredDate}</span>
+                                  <span>·</span>
+                                  <span>{po.preferredSlot}</span>
+                                  {po.bidsCount > 0 && (
+                                    <>
+                                      <span>·</span>
+                                      <span className="font-bold text-[#B45309] tabular-nums">
+                                        {po.bidsCount} عروض مقدّمة
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                                <h3 className="text-base font-extrabold text-[#0F2A2E]">
+                                  {po.serviceTitle}
+                                </h3>
+                                <p className="text-xs sm:text-sm text-[#5B6B6D]">
+                                  المنطقة: <strong className="text-[#0F2A2E]">{po.area}</strong>
+                                </p>
+                                {po.estimateSummary && (
+                                  <p className="text-xs text-[#0F766E]">
+                                    تقدير الحاسبة: {po.estimateSummary}
+                                  </p>
+                                )}
+                                {po.notes && (
+                                  <p className="text-xs text-[#5B6B6D]">التفاصيل: {po.notes}</p>
+                                )}
+                                {myBid && !isEditing && (
+                                  <div className="mt-2 inline-flex flex-wrap items-center gap-2 text-xs font-bold text-[#047857] bg-[#ECFDF5] border border-[#A7F3D0] rounded-lg px-3 py-1.5">
+                                    <span>
+                                      عرضك الحالي: {myBid.proposedPrice.toLocaleString('ar-EG')} ج.م
+                                    </span>
+                                    <span className="font-normal text-[#065F46]">
+                                      (صافي لك بعد {commissionRate}%:{' '}
+                                      {Math.round(
+                                        (myBid.proposedPrice -
+                                          (myBid.proposedPrice * commissionRate) / 100) *
+                                          100
+                                      ) / 100}{' '}
+                                      ج.م)
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  isEditing ? setActiveBidOrderRef(null) : openBidEditor(po)
+                                }
+                                className={`h-9 px-4 text-xs font-bold rounded-lg whitespace-nowrap shrink-0 cursor-pointer ${
+                                  myBid
+                                    ? 'bg-white border border-[#0F766E] text-[#0F766E]'
+                                    : 'bg-[#0F766E] hover:bg-[#0D625B] text-white'
+                                }`}
+                              >
+                                {isEditing
+                                  ? 'إلغاء'
+                                  : myBid
+                                    ? 'تعديل العرض / التفاوض'
+                                    : 'قبول وتقديم عرض سعر'}
+                              </button>
+                            </div>
+
+                            {isEditing && (
+                              <form
+                                onSubmit={(e) => void handleSubmitBid(e, po)}
+                                className="pt-3 border-t border-[#E5E0D5] space-y-3"
+                              >
+                                <div className="grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-3">
+                                  <input
+                                    type="number"
+                                    required
+                                    min={1}
+                                    value={bidPrice}
+                                    onChange={(e) => setBidPrice(e.target.value)}
+                                    placeholder="السعر المقترح (ج.م)"
+                                    className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm tabular-nums"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={bidMessage}
+                                    onChange={(e) => setBidMessage(e.target.value)}
+                                    placeholder="رسالة تفاوض للعميل (مثال: شامل المعاينة والمصنعية)"
+                                    className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm"
+                                  />
+                                </div>
+
+                                {bidPriceNum > 0 && (
+                                  <div className="text-xs bg-white border border-[#E5E0D5] rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 tabular-nums">
+                                    <span className="text-[#B45309] font-semibold">
+                                      حصة التطبيق ({commissionRate}%): {bidAppFee} ج.م
+                                    </span>
+                                    <span className="text-[#047857] font-bold">
+                                      صافي أرباحك: {bidNetEarned.toLocaleString('ar-EG')} ج.م
+                                    </span>
+                                  </div>
+                                )}
+
+                                <div className="flex justify-end">
+                                  <button
+                                    type="submit"
+                                    disabled={bidBusy}
+                                    className="h-9 px-5 inline-flex items-center gap-2 text-xs font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-lg cursor-pointer disabled:opacity-60"
+                                  >
+                                    {bidBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                    <span>{myBid ? 'تحديث عرض السعر' : 'إرسال عرض السعر'}</span>
+                                  </button>
+                                </div>
+                              </form>
+                            )}
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 2: ASSIGNED ORDERS */}
+              {activeTab === 'assigned' && (
+                <div className="space-y-3">
+                  {orders.length === 0 ? (
+                    <div className="text-center py-8 text-sm text-[#5B6B6D] border border-dashed border-[#E5E0D5] rounded-xl">
+                      لا توجد طلبات موجهة لك حالياً. قدّم عروضاً في تبويب «سوق الطلبات المتاحة».
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {orders.map((order) => {
+                        const isBusy = busyOrderId === order.id;
+                        const amt = order.jobAmount ?? 0;
+                        const rate = order.commissionRate ?? commissionRate;
+                        const share =
+                          typeof order.companyShare === 'number'
+                            ? order.companyShare
+                            : Math.round(((amt * rate) / 100) * 100) / 100;
+                        const netForTech = Math.max(0, Math.round((amt - share) * 100) / 100);
+                        const isCompleting = completingOrderId === order.id;
+                        const collectedNum = Number(collectedAmount) || 0;
+                        const collectedShare =
+                          Math.round(((collectedNum * rate) / 100) * 100) / 100;
+                        const collectedNet = Math.max(
+                          0,
+                          Math.round((collectedNum - collectedShare) * 100) / 100
+                        );
+                        const proofStatus =
+                          order.paymentProofStatus && order.paymentProofStatus !== 'none'
+                            ? order.paymentProofStatus
+                            : order.commissionPaid
+                              ? 'verified'
+                              : 'awaiting_transfer';
+                        const isUploadingThisOrder = proofOrderId === order.id;
+                        const canUploadProof =
+                          order.status === 'completed' &&
+                          share > 0 &&
+                          !order.commissionPaid &&
+                          proofStatus !== 'verified';
+
+                        return (
+                          <article
+                            key={order.id}
+                            className="border border-[#E5E0D5] rounded-2xl p-4 sm:p-5 bg-[#FAF9F6]/50 space-y-3.5"
+                          >
+                            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                              <div className="space-y-1.5">
+                                <div className="flex flex-wrap items-center gap-2 text-xs text-[#5B6B6D]">
+                                  <span dir="ltr" className="font-bold text-[#0F766E] tabular-nums">
+                                    {order.referenceCode}
+                                  </span>
+                                  <span>·</span>
+                                  <span className="font-semibold text-[#0F2A2E]">
+                                    {STATUS_LABELS[order.status]}
+                                  </span>
+                                  <span>·</span>
+                                  <span className="tabular-nums">{order.preferredDate}</span>
+                                </div>
+                                <h4 className="text-base font-extrabold text-[#0F2A2E]">
+                                  {order.customerName} — {order.serviceTitle}
+                                </h4>
+                                <p className="text-xs sm:text-sm text-[#5B6B6D]">
+                                  {order.area} · {order.address} · {order.preferredSlot}
+                                </p>
+                                {order.notes && (
+                                  <p className="text-xs text-[#5B6B6D]">ملاحظات: {order.notes}</p>
+                                )}
+
+                                {order.acceptedByTech && (
+                                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#047857] bg-[#ECFDF5] border border-[#A7F3D0] rounded-lg px-2.5 py-1">
+                                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                    <span>تم قبول الطلب وإخطار العميل والإدارة</span>
+                                  </div>
+                                )}
+
+                                {amt > 0 && (
+                                  <div className="pt-1 text-xs text-[#0F2A2E] flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+                                    <span className="inline-flex items-center gap-1 font-semibold">
+                                      <Wallet className="w-3.5 h-3.5 text-[#0F766E]" />
+                                      المُحصَّل: {amt.toLocaleString('ar-EG')} ج.م
+                                    </span>
+                                    <span className="text-[#B45309] font-bold">
+                                      نسبة التطبيق ({rate}%): {share.toLocaleString('ar-EG')} ج.م
+                                    </span>
+                                    <span className="text-[#047857] font-semibold">
+                                      صافي دخلك: {netForTech.toLocaleString('ar-EG')} ج.م
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                {order.status !== 'cancelled' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openInvoiceModal(order)}
+                                    className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-bold text-[#0F2A2E] bg-white border border-[#E5E0D5] hover:border-[#0F766E] rounded-lg whitespace-nowrap cursor-pointer"
+                                  >
+                                    <Receipt className="w-3.5 h-3.5 text-[#0F766E]" />
+                                    <span>فاتورة العميل / واتساب</span>
+                                  </button>
+                                )}
+
+                                <a
+                                  href={buildPlainWhatsAppUrl(
+                                    order.phone,
+                                    `مرحباً أ/ ${order.customerName}، معك ${profile.name} فني شركة الماسة للخدمات الفنية بخصوص طلبكم رقم ${order.referenceCode} (${order.serviceTitle}).`
+                                  )}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-[#15803D] rounded-lg whitespace-nowrap"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                  <span>واتساب العميل</span>
+                                </a>
+
+                                <a
+                                  href={`tel:${order.phone}`}
+                                  className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#0F2A2E] bg-white border border-[#E5E0D5] rounded-lg whitespace-nowrap"
+                                >
+                                  <Phone className="w-3.5 h-3.5" />
+                                  <span>اتصال</span>
+                                </a>
+                              </div>
+                            </div>
+
+                            {/* Action strip: Accept order & Complete job */}
+                            {order.status !== 'cancelled' && (
+                              <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-[#E5E0D5]">
+                                {!order.acceptedByTech && order.status !== 'completed' && (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => void handleAcceptAssignedOrder(order)}
+                                    className="h-9 px-4 inline-flex items-center gap-1.5 text-xs font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-lg whitespace-nowrap cursor-pointer disabled:opacity-60"
+                                  >
+                                    {isBusy ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <CheckCircle2 className="w-3.5 h-3.5" />
+                                    )}
+                                    <span>قبول الطلب وتأكيد الاستلام</span>
+                                  </button>
+                                )}
+
+                                {order.status !== 'completed' && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      isCompleting
+                                        ? setCompletingOrderId(null)
+                                        : openCompleteJobForm(order)
+                                    }
+                                    className="h-9 px-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#B45309] bg-[#FEF3C7] hover:bg-[#FDE68A] border border-[#FCD34D] rounded-lg whitespace-nowrap cursor-pointer"
+                                  >
+                                    <Wallet className="w-3.5 h-3.5" />
+                                    <span>
+                                      {isCompleting
+                                        ? 'إلغاء'
+                                        : 'تم انتهاء العمل وتسجيل المبلغ'}
+                                    </span>
+                                  </button>
+                                )}
+
+                                {order.status !== 'completed' && (
+                                  <select
+                                    aria-label={`تحديث حالة ${order.referenceCode}`}
+                                    value={order.status}
+                                    disabled={isBusy}
+                                    onChange={(e) =>
+                                      void handleOrderStatus(
+                                        order,
+                                        e.target.value as RequestStatus
+                                      )
+                                    }
+                                    className="h-9 px-2.5 bg-white border border-[#E5E0D5] rounded-lg text-xs font-medium cursor-pointer disabled:opacity-50"
+                                  >
+                                    <option value="assigned">تم الاستلام</option>
+                                    <option value="confirmed">تم تأكيد الموعد</option>
+                                  </select>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Complete job + collected amount form */}
+                            {isCompleting && order.status !== 'completed' && (
+                              <form
+                                onSubmit={(e) => void handleCompleteJobSubmit(e, order)}
+                                className="p-4 rounded-xl bg-white border border-[#FCD34D] space-y-3"
+                              >
+                                <div className="space-y-0.5">
+                                  <h5 className="text-sm font-extrabold text-[#0F2A2E]">
+                                    إنهاء العمل وتسجيل المبلغ المُحصَّل من العميل
+                                  </h5>
+                                  <p className="text-xs text-[#5B6B6D]">
+                                    هذا البيان داخلي بينك وبين إدارة الماسة لحساب نسبة التطبيق ({rate}%).
+                                  </p>
+                                </div>
+                                <div className="flex flex-col sm:flex-row gap-2.5">
+                                  <input
+                                    type="number"
+                                    required
+                                    min={1}
+                                    value={collectedAmount}
+                                    onChange={(e) => setCollectedAmount(e.target.value)}
+                                    placeholder="المبلغ المُحصَّل من العميل (ج.م)"
+                                    className="flex-1 h-10 px-3 bg-[#FAF9F6] border border-[#E5E0D5] rounded-lg text-sm tabular-nums"
+                                  />
+                                  <button
+                                    type="submit"
+                                    disabled={isBusy}
+                                    className="h-10 px-5 inline-flex items-center justify-center gap-1.5 text-xs font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-lg cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                  >
+                                    {isBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                    <span>تأكيد انتهاء العمل وحساب النسبة</span>
+                                  </button>
+                                </div>
+                                {collectedNum > 0 && (
+                                  <div className="grid grid-cols-3 gap-2 pt-1 text-center text-xs tabular-nums">
+                                    <div className="p-2 rounded-lg bg-[#FAF9F6] border border-[#E5E0D5]">
+                                      <div className="text-[#5B6B6D]">المُحصَّل</div>
+                                      <div className="font-extrabold text-[#0F2A2E] mt-0.5">
+                                        {collectedNum.toLocaleString('ar-EG')} ج.م
+                                      </div>
+                                    </div>
+                                    <div className="p-2 rounded-lg bg-[#FFFBEB] border border-[#FDE68A]">
+                                      <div className="text-[#92400E]">نسبة التطبيق ({rate}%)</div>
+                                      <div className="font-extrabold text-[#B45309] mt-0.5">
+                                        {collectedShare.toLocaleString('ar-EG')} ج.م
+                                      </div>
+                                    </div>
+                                    <div className="p-2 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0]">
+                                      <div className="text-[#065F46]">صافي دخلك</div>
+                                      <div className="font-extrabold text-[#047857] mt-0.5">
+                                        {collectedNet.toLocaleString('ar-EG')} ج.م
+                                      </div>
+                                    </div>
+                                  </div>
+                                )}
+                              </form>
+                            )}
+
+                            {/* Transfer receipt proof upload & status */}
+                            {order.status === 'completed' && share > 0 && (
+                              <div className="p-3.5 rounded-xl bg-white border border-[#E5E0D5] space-y-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                  <div className="font-extrabold text-[#0F2A2E]">
+                                    تحويل نسبة التطبيق ({rate}%):{' '}
+                                    <span className="text-[#B45309] tabular-nums">
+                                      {share.toLocaleString('ar-EG')} ج.م
+                                    </span>
+                                  </div>
+                                  <span
+                                    className={`font-bold ${
+                                      proofStatus === 'verified'
+                                        ? 'text-[#047857]'
+                                        : proofStatus === 'rejected'
+                                          ? 'text-[#B91C1C]'
+                                          : proofStatus === 'submitted'
+                                            ? 'text-[#0369A1]'
+                                            : 'text-[#B45309]'
+                                    }`}
+                                  >
+                                    {PAYMENT_PROOF_STATUS_LABELS[proofStatus]}
+                                  </span>
+                                </div>
+
+                                {order.paymentProofData && (
+                                  <div className="flex flex-wrap items-center gap-3">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setViewingProofImage(order.paymentProofData ?? null)
+                                      }
+                                      className="rounded-lg overflow-hidden border border-[#E5E0D5] hover:border-[#0F766E] cursor-pointer shrink-0"
+                                      aria-label="تكبير صورة إيصال التحويل"
+                                    >
+                                      <img
+                                        src={order.paymentProofData}
+                                        alt="إيصال تحويل النسبة"
+                                        className="w-16 h-16 object-cover"
+                                      />
+                                    </button>
+                                    <div className="text-xs text-[#5B6B6D] space-y-0.5">
+                                      <div className="font-semibold text-[#0F2A2E]">
+                                        تم إرفاق صورة الإيصال (اضغط على الصورة للتكبير)
+                                      </div>
+                                      {order.paymentProofNote && (
+                                        <div>ملاحظة التحويل: {order.paymentProofNote}</div>
+                                      )}
+                                      {order.paymentNote && (
+                                        <div className="text-[#0F766E] font-medium">
+                                          رد الإدارة: {order.paymentNote}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                )}
+
+                                {canUploadProof && (
+                                  <div className="space-y-2.5 pt-2 border-t border-[#E5E0D5]">
+                                    <p className="text-[11px] text-[#5B6B6D]">
+                                      حوّل المبلغ ({share.toLocaleString('ar-EG')} ج.م) عبر
+                                      فودافون كاش أو انستاباي على رقم الإدارة{' '}
+                                      <strong dir="ltr" className="text-[#0F2A2E]">
+                                        {WHATSAPP_DISPLAY}
+                                      </strong>{' '}
+                                      ثم ارفع صورة إيصال التحويل هنا لتأكيد السداد.
+                                    </p>
+
+                                    <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+                                      <label className="h-10 px-3.5 inline-flex items-center justify-center gap-1.5 text-xs font-bold text-[#0F766E] bg-[#0F766E]/8 hover:bg-[#0F766E]/12 border border-[#0F766E]/25 rounded-lg cursor-pointer whitespace-nowrap">
+                                        <ImagePlus className="w-4 h-4" />
+                                        <span>
+                                          {isUploadingThisOrder && proofPreview
+                                            ? 'تغيير صورة الإيصال'
+                                            : 'اختيار صورة الإيصال'}
+                                        </span>
+                                        <input
+                                          type="file"
+                                          accept="image/*"
+                                          className="sr-only"
+                                          onChange={(e) =>
+                                            void handleSelectProofFile(
+                                              order.id,
+                                              e.target.files?.[0]
+                                            )
+                                          }
+                                        />
+                                      </label>
+
+                                      <input
+                                        type="text"
+                                        maxLength={200}
+                                        value={isUploadingThisOrder ? proofNote : ''}
+                                        onFocus={() => {
+                                          if (proofOrderId !== order.id) {
+                                            setProofOrderId(order.id);
+                                            setProofPreview(null);
+                                          }
+                                        }}
+                                        onChange={(e) => {
+                                          setProofOrderId(order.id);
+                                          setProofNote(e.target.value);
+                                        }}
+                                        placeholder="رقم العملية أو طريقة التحويل (اختياري)"
+                                        className="flex-1 h-10 px-3 bg-[#FAF9F6] border border-[#E5E0D5] rounded-lg text-xs"
+                                      />
+                                    </div>
+
+                                    {isUploadingThisOrder && proofPreview && (
+                                      <div className="flex flex-wrap items-center gap-3">
+                                        <img
+                                          src={proofPreview}
+                                          alt="معاينة الإيصال"
+                                          className="w-20 h-20 object-cover rounded-lg border border-[#E5E0D5]"
+                                        />
+                                        <button
+                                          type="button"
+                                          disabled={proofBusy}
+                                          onClick={() => void handleUploadPaymentProof(order)}
+                                          className="h-10 px-5 inline-flex items-center gap-1.5 text-xs font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-lg cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                        >
+                                          {proofBusy && (
+                                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                          )}
+                                          <span>إرسال صورة تأكيد التحويل</span>
+                                        </button>
+                                      </div>
+                                    )}
+
+                                    {isUploadingThisOrder && proofError && (
+                                      <p className="text-xs text-[#B91C1C]" role="alert">
+                                        {proofError}
+                                      </p>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 3: TECHNICIAN REVIEWS */}
+              {activeTab === 'reviews' && (
+                <div className="space-y-3">
+                  {reviews.length === 0 ? (
+                    <div className="text-center py-8 text-sm text-[#5B6B6D] border border-dashed border-[#E5E0D5] rounded-xl">
+                      لا توجد تقييمات لأدائك حتى الآن.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-[#E5E0D5] border border-[#E5E0D5] rounded-xl px-4">
+                      {reviews.map((rev) => (
+                        <div key={rev.id} className="py-3 space-y-1 text-xs sm:text-sm">
+                          <div className="flex items-center justify-between gap-2">
+                            <span dir="ltr" className="text-xs text-[#5B6B6D] tabular-nums">
+                              {rev.referenceCode}
+                            </span>
+                            <span className="inline-flex items-center gap-1 font-bold text-[#B45309] tabular-nums">
+                              <Star className="w-3.5 h-3.5 fill-[#B45309] text-[#B45309]" />
+                              {rev.score} / 5
+                            </span>
+                          </div>
+                          {rev.comment && <p className="text-xs text-[#5B6B6D]">{rev.comment}</p>}
                         </div>
-                        {rev.comment && <p className="text-xs text-[#334155]">{rev.comment}</p>}
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -667,6 +1420,173 @@ export function TechnicianPortalPage({
           }}
           onClose={() => setShowContract(false)}
         />
+      )}
+
+      {/* Printable Customer Invoice Modal (ZERO mention of internal fees) */}
+      {profile && invoiceOrder && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0F2A2E]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="فاتورة العميل"
+        >
+          <div className="bg-white border border-[#E5E0D5] rounded-2xl w-full max-w-lg shadow-xl overflow-hidden max-h-[92vh] overflow-y-auto">
+            <div className="p-5 sm:p-6 space-y-5">
+              <div className="flex items-start justify-between gap-3 border-b border-[#E5E0D5] pb-4">
+                <BrandLogo size="md" showSubtitle />
+                <button
+                  type="button"
+                  onClick={() => setInvoiceOrder(null)}
+                  aria-label="إغلاق الفاتورة"
+                  className="print:hidden w-9 h-9 inline-flex items-center justify-center rounded-lg text-[#5B6B6D] hover:bg-[#FAF9F6] cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between text-xs text-[#5B6B6D]">
+                <span className="font-bold text-sm text-[#0F2A2E]">فاتورة خدمة</span>
+                <span dir="ltr" className="font-bold text-[#0F766E] tabular-nums">
+                  {invoiceOrder.referenceCode}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 text-xs sm:text-sm bg-[#FAF9F6] border border-[#E5E0D5] rounded-xl p-4">
+                <div>
+                  <div className="text-[11px] text-[#5B6B6D]">العميل</div>
+                  <div className="font-bold text-[#0F2A2E]">{invoiceOrder.customerName}</div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-[#5B6B6D]">التاريخ</div>
+                  <div className="font-bold text-[#0F2A2E] tabular-nums">
+                    {new Date().toLocaleDateString('ar-EG')}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-[#5B6B6D]">الخدمة</div>
+                  <div className="font-bold text-[#0F2A2E]">{invoiceOrder.serviceTitle}</div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-[#5B6B6D]">المنطقة</div>
+                  <div className="font-bold text-[#0F2A2E]">{invoiceOrder.area}</div>
+                </div>
+                <div className="col-span-2">
+                  <div className="text-[11px] text-[#5B6B6D]">الفني المنفّذ</div>
+                  <div className="font-bold text-[#0F2A2E]">{profile.name}</div>
+                </div>
+              </div>
+
+              <div className="space-y-3 print:hidden">
+                <div>
+                  <label
+                    htmlFor="invoice-amount"
+                    className="block text-xs font-bold text-[#0F2A2E] mb-1"
+                  >
+                    إجمالي مبلغ الفاتورة للعميل (ج.م)
+                  </label>
+                  <input
+                    id="invoice-amount"
+                    type="number"
+                    min={0}
+                    value={invoiceAmount}
+                    onChange={(e) => setInvoiceAmount(e.target.value)}
+                    placeholder="أدخل إجمالي الفاتورة"
+                    className="w-full h-11 px-3.5 bg-[#FAF9F6] border border-[#E5E0D5] rounded-xl text-base font-bold text-[#0F2A2E] tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="invoice-notes"
+                    className="block text-xs font-bold text-[#0F2A2E] mb-1"
+                  >
+                    تفاصيل الأعمال / قطع الغيار (اختياري)
+                  </label>
+                  <textarea
+                    id="invoice-notes"
+                    rows={2}
+                    maxLength={250}
+                    value={invoiceNotes}
+                    onChange={(e) => setInvoiceNotes(e.target.value)}
+                    placeholder="مثال: صيانة وإصلاح شامل مع اختبار التشغيل"
+                    className="w-full p-3 bg-[#FAF9F6] border border-[#E5E0D5] rounded-xl text-xs sm:text-sm text-[#0F2A2E]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between p-4 rounded-xl bg-[#0F2A2E] text-white">
+                <span className="text-sm font-semibold">الإجمالي المطلوب</span>
+                <span className="text-xl font-extrabold tabular-nums">
+                  {(Number(invoiceAmount) || 0).toLocaleString('ar-EG')} ج.م
+                </span>
+              </div>
+
+              {invoiceNotes.trim() && (
+                <p className="hidden print:block text-xs text-[#5B6B6D]">
+                  تفاصيل: {invoiceNotes.trim()}
+                </p>
+              )}
+
+              <p className="text-[11px] text-center text-[#5B6B6D]">
+                شكراً لاختياركم الماسة للخدمات الفنية · يمكنكم تقييم الخدمة من صفحة متابعة الطلب.
+              </p>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 print:hidden pt-1">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="h-10 px-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#0F2A2E] border border-[#E5E0D5] hover:bg-[#FAF9F6] rounded-xl cursor-pointer whitespace-nowrap"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>طباعة الفاتورة</span>
+                </button>
+                <a
+                  href={buildTechnicianInvoiceWhatsAppUrl(
+                    invoiceOrder,
+                    profile.name,
+                    Math.max(0, Number(invoiceAmount) || 0),
+                    invoiceNotes
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="h-10 px-5 inline-flex items-center gap-1.5 text-xs font-bold text-white bg-[#15803D] hover:bg-[#166534] rounded-xl whitespace-nowrap"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>إرسال الفاتورة واتساب</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Full-size receipt image viewer */}
+      {viewingProofImage && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="عرض صورة الإيصال"
+          onClick={() => setViewingProofImage(null)}
+        >
+          <div
+            className="relative max-w-2xl w-full bg-white rounded-2xl p-2 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setViewingProofImage(null)}
+              aria-label="إغلاق الصورة"
+              className="absolute left-4 top-4 w-9 h-9 rounded-full bg-white/90 text-[#0F2A2E] inline-flex items-center justify-center shadow cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <img
+              src={viewingProofImage}
+              alt="إيصال تحويل النسبة بالحجم الكامل"
+              className="w-full max-h-[82vh] object-contain rounded-xl"
+            />
+          </div>
+        </div>
       )}
     </main>
   );

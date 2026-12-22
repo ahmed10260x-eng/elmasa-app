@@ -15,25 +15,45 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import {
+  ADMIN_EMAIL,
   auth,
   db,
   handleFirestoreError,
   normalizeUsername,
   OperationType,
 } from '../firebase';
+import { User } from 'firebase/auth';
 import {
   AdminAccount,
   AdminPermissions,
   AdminRole,
   CONTRACT_VERSION,
+  CustomerAccount,
   DEFAULT_COMMISSION_RATE,
+  DEFAULT_PARTNER_COMMISSION_RATE,
   GovernorateOption,
+  MerchantProduct,
+  MerchantReview,
+  OrderBid,
+  OrderBidStatus,
   OrderTrackingInfo,
+  Partner,
+  PARTNER_AGREEMENT_VERSION,
+  PartnerSale,
+  PartnerSaleStatus,
+  PaymentProofStatus,
+  ProductCategory,
+  PublicOrder,
   RegistrationStatus,
   RequestSource,
   RequestStatus,
+  ResolvedUserRole,
   ServiceRequest,
   STATUS_LABELS,
+  STORE_ORDER_STATUS_LABELS,
+  StoreOrder,
+  StoreOrderStatus,
+  StoreOrderTracking,
   Technician,
   TechnicianReview,
   WHATSAPP_INTL,
@@ -41,7 +61,15 @@ import {
 
 const REQUESTS_COLLECTION = 'service_requests';
 const TRACKING_COLLECTION = 'order_tracking';
+const PUBLIC_ORDERS_COLLECTION = 'public_orders';
+const MERCHANT_PRODUCTS_COLLECTION = 'merchant_products';
+const STORE_ORDERS_COLLECTION = 'store_orders';
+const STORE_TRACKING_COLLECTION = 'store_order_tracking';
+const MERCHANT_REVIEWS_COLLECTION = 'merchant_reviews';
 const TECHNICIANS_COLLECTION = 'technicians';
+const PARTNERS_COLLECTION = 'partners';
+const PARTNER_SALES_COLLECTION = 'partner_sales';
+const CUSTOMERS_COLLECTION = 'customers';
 const REVIEWS_COLLECTION = 'technician_reviews';
 const ADMINS_COLLECTION = 'admins';
 
@@ -319,10 +347,29 @@ export async function saveServiceRequestToFirestore(
     updatedAt: serverTimestamp(),
   };
 
+  const publicOrderPayload: Record<string, unknown> = {
+    referenceCode: refCode,
+    requestId: cleanId,
+    serviceTitle: clamp(input.serviceTitle, 140),
+    area: clamp(input.area, 80),
+    preferredDate: clamp(input.preferredDate, 10),
+    preferredSlot: clamp(input.preferredSlot, 60),
+    notes: clamp(input.notes, 600),
+    status: 'pending' as RequestStatus,
+    bidsCount: 0,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (input.estimateSummary && input.estimateSummary.trim().length > 0) {
+    publicOrderPayload.estimateSummary = clamp(input.estimateSummary, 200);
+  }
+
   try {
     const batch = writeBatch(db);
     batch.set(doc(db, REQUESTS_COLLECTION, cleanId), requestPayload);
     batch.set(doc(db, TRACKING_COLLECTION, refCode), trackingPayload);
+    batch.set(doc(db, PUBLIC_ORDERS_COLLECTION, refCode), publicOrderPayload);
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, reqPath);
@@ -378,6 +425,10 @@ export async function fetchOrderTracking(
       assignedTechnicianName: data.assignedTechnicianName
         ? String(data.assignedTechnicianName)
         : undefined,
+      acceptedBidId: data.acceptedBidId ? String(data.acceptedBidId) : undefined,
+      agreedPrice:
+        typeof data.agreedPrice === 'number' ? data.agreedPrice : undefined,
+      acceptedByTech: Boolean(data.acceptedByTech),
       ratingSubmitted: Boolean(data.ratingSubmitted),
       updatedAt: toIsoString(data.updatedAt),
     };
@@ -467,6 +518,15 @@ export async function fetchAllServiceRequestsForAdmin(): Promise<ServiceRequest[
         commissionPaid:
           typeof data.commissionPaid === 'boolean' ? data.commissionPaid : false,
         paymentNote: data.paymentNote ? String(data.paymentNote) : '',
+        acceptedByTech: Boolean(data.acceptedByTech),
+        paymentProofData: data.paymentProofData
+          ? String(data.paymentProofData)
+          : undefined,
+        paymentProofNote: data.paymentProofNote
+          ? String(data.paymentProofNote)
+          : '',
+        paymentProofStatus:
+          (data.paymentProofStatus as PaymentProofStatus) ?? 'none',
         createdAt: toIsoString(data.createdAt),
         updatedAt: data.updatedAt ? toIsoString(data.updatedAt) : undefined,
         syncedToCloud: true,
@@ -492,6 +552,18 @@ export async function updateServiceRequestStatusInFirestore(
       status,
       updatedAt: serverTimestamp(),
     });
+    try {
+      const pubRef = doc(db, PUBLIC_ORDERS_COLLECTION, order.referenceCode);
+      const pubSnap = await getDoc(pubRef);
+      if (pubSnap.exists()) {
+        batch.update(pubRef, {
+          status,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch {
+      // Legacy orders may not have a public_orders doc
+    }
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
@@ -501,7 +573,8 @@ export async function updateServiceRequestStatusInFirestore(
 export async function assignTechnicianToRequestInFirestore(
   order: ServiceRequest,
   technician: Technician | null,
-  nextStatus: RequestStatus
+  nextStatus: RequestStatus,
+  agreedPrice?: number
 ): Promise<void> {
   const path = `${REQUESTS_COLLECTION}/${order.id}`;
   const reqUpdate: Record<string, unknown> = {
@@ -519,18 +592,44 @@ export async function assignTechnicianToRequestInFirestore(
     reqUpdate.commissionRate = technician.commissionRate;
   }
 
+  if (typeof agreedPrice === 'number' && agreedPrice > 0) {
+    const rate = technician?.commissionRate ?? order.commissionRate ?? DEFAULT_COMMISSION_RATE;
+    const clampedRate = Math.min(60, Math.max(0, rate));
+    const share = Math.round(((agreedPrice * clampedRate) / 100) * 100) / 100;
+    reqUpdate.jobAmount = agreedPrice;
+    reqUpdate.commissionRate = clampedRate;
+    reqUpdate.companyShare = share;
+  }
+
+  const trackingUpdate: Record<string, unknown> = {
+    status: nextStatus,
+    assignedTechnicianId: technician ? clamp(technician.id, 128) : '',
+    assignedTechnicianAuthUid: technician?.authUid
+      ? clamp(technician.authUid, 128)
+      : '',
+    assignedTechnicianName: technician ? clamp(technician.name, 100) : '',
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof agreedPrice === 'number' && agreedPrice > 0) {
+    trackingUpdate.agreedPrice = agreedPrice;
+  }
+
   try {
     const batch = writeBatch(db);
     batch.update(doc(db, REQUESTS_COLLECTION, order.id), reqUpdate);
-    batch.update(doc(db, TRACKING_COLLECTION, order.referenceCode), {
-      status: nextStatus,
-      assignedTechnicianId: technician ? clamp(technician.id, 128) : '',
-      assignedTechnicianAuthUid: technician?.authUid
-        ? clamp(technician.authUid, 128)
-        : '',
-      assignedTechnicianName: technician ? clamp(technician.name, 100) : '',
-      updatedAt: serverTimestamp(),
-    });
+    batch.update(doc(db, TRACKING_COLLECTION, order.referenceCode), trackingUpdate);
+    try {
+      const pubRef = doc(db, PUBLIC_ORDERS_COLLECTION, order.referenceCode);
+      const pubSnap = await getDoc(pubRef);
+      if (pubSnap.exists()) {
+        batch.update(pubRef, {
+          status: nextStatus,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch {
+      // Legacy orders may not have a public_orders doc
+    }
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
@@ -571,6 +670,7 @@ export async function deleteServiceRequestFromFirestore(
     batch.delete(doc(db, REQUESTS_COLLECTION, id));
     if (/^MS-[0-9]{4}-[0-9]{4}$/.test(referenceCode)) {
       batch.delete(doc(db, TRACKING_COLLECTION, referenceCode));
+      batch.delete(doc(db, PUBLIC_ORDERS_COLLECTION, referenceCode));
     }
     await batch.commit();
   } catch (error) {
@@ -732,6 +832,15 @@ export async function fetchOrdersForTechnician(
         commissionPaid:
           typeof data.commissionPaid === 'boolean' ? data.commissionPaid : false,
         paymentNote: data.paymentNote ? String(data.paymentNote) : '',
+        acceptedByTech: Boolean(data.acceptedByTech),
+        paymentProofData: data.paymentProofData
+          ? String(data.paymentProofData)
+          : undefined,
+        paymentProofNote: data.paymentProofNote
+          ? String(data.paymentProofNote)
+          : '',
+        paymentProofStatus:
+          (data.paymentProofStatus as PaymentProofStatus) ?? 'none',
         createdAt: toIsoString(data.createdAt),
         updatedAt: data.updatedAt ? toIsoString(data.updatedAt) : undefined,
         syncedToCloud: true,
@@ -939,6 +1048,7 @@ function mapAdminDoc(uid: string, data: Record<string, unknown>): AdminAccount {
       orders: Boolean(perms.orders),
       technicians: Boolean(perms.technicians),
       finance: Boolean(perms.finance),
+      partners: Boolean(perms.partners),
     },
     createdAt: toIsoString(data.createdAt),
     updatedAt: data.updatedAt ? toIsoString(data.updatedAt) : undefined,
@@ -993,6 +1103,7 @@ export async function createAdminAccountInFirestore(input: {
       orders: Boolean(input.permissions.orders),
       technicians: Boolean(input.permissions.technicians),
       finance: Boolean(input.permissions.finance),
+      partners: Boolean(input.permissions.partners),
     },
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -1037,6 +1148,7 @@ export async function updateAdminAccountInFirestore(
         orders: Boolean(patch.permissions.orders),
         technicians: Boolean(patch.permissions.technicians),
         finance: Boolean(patch.permissions.finance),
+        partners: Boolean(patch.permissions.partners),
       },
       updatedAt: serverTimestamp(),
     });
@@ -1053,3 +1165,1438 @@ export async function deleteAdminAccountFromFirestore(uid: string): Promise<void
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+// =====================================
+// Partners (Plumbing Shops & Showrooms)
+// =====================================
+
+export interface UpsertPartnerInput {
+  shopName: string;
+  ownerName: string;
+  phone: string;
+  address: string;
+  governorate: GovernorateOption;
+  commercialReg?: string;
+  username?: string;
+  authUid?: string;
+  accountActive?: boolean;
+  registrationStatus: RegistrationStatus;
+  commissionRate: number;
+  agreementAccepted: boolean;
+}
+
+export interface RegisterPartnerInput {
+  shopName: string;
+  ownerName: string;
+  phone: string;
+  address: string;
+  governorate: GovernorateOption;
+  commercialReg?: string;
+  username?: string;
+  authUid?: string;
+}
+
+function mapPartnerDoc(id: string, data: Record<string, unknown>): Partner {
+  return {
+    id,
+    shopName: String(data.shopName ?? ''),
+    ownerName: String(data.ownerName ?? ''),
+    phone: String(data.phone ?? ''),
+    address: String(data.address ?? ''),
+    governorate: (data.governorate as GovernorateOption) ?? 'الغربية والدقهلية',
+    commercialReg: data.commercialReg ? String(data.commercialReg) : undefined,
+    username: data.username ? String(data.username) : undefined,
+    authUid: data.authUid ? String(data.authUid) : undefined,
+    accountActive:
+      typeof data.accountActive === 'boolean' ? data.accountActive : true,
+    registrationStatus:
+      (data.registrationStatus as RegistrationStatus) ?? 'pending_review',
+    commissionRate:
+      typeof data.commissionRate === 'number'
+        ? data.commissionRate
+        : DEFAULT_PARTNER_COMMISSION_RATE,
+    agreementAccepted: Boolean(data.agreementAccepted),
+    agreementVersion: String(data.agreementVersion ?? PARTNER_AGREEMENT_VERSION),
+    createdAt: toIsoString(data.createdAt),
+    updatedAt: data.updatedAt ? toIsoString(data.updatedAt) : undefined,
+  };
+}
+
+function mapPartnerSaleDoc(id: string, data: Record<string, unknown>): PartnerSale {
+  return {
+    id,
+    referenceCode: String(data.referenceCode ?? ''),
+    partnerId: String(data.partnerId ?? ''),
+    partnerAuthUid: data.partnerAuthUid ? String(data.partnerAuthUid) : undefined,
+    shopName: String(data.shopName ?? ''),
+    ownerName: String(data.ownerName ?? ''),
+    customerName: String(data.customerName ?? ''),
+    invoiceRef: data.invoiceRef ? String(data.invoiceRef) : undefined,
+    description: String(data.description ?? ''),
+    saleDate: String(data.saleDate ?? ''),
+    saleAmount: Number(data.saleAmount ?? 0),
+    commissionRate: Number(data.commissionRate ?? DEFAULT_PARTNER_COMMISSION_RATE),
+    companyShare: Number(data.companyShare ?? 0),
+    status: (data.status as PartnerSaleStatus) ?? 'pending_approval',
+    adminNote: data.adminNote ? String(data.adminNote) : '',
+    createdAt: toIsoString(data.createdAt),
+    updatedAt: data.updatedAt ? toIsoString(data.updatedAt) : undefined,
+  };
+}
+
+export function buildPartnerStatementWhatsAppUrl(
+  partner: Partner,
+  summary: {
+    approvedCount: number;
+    totalSales: number;
+    totalApprovedCommission: number;
+    totalPaid: number;
+    remaining: number;
+  }
+): string {
+  const lines = [
+    'كشف حساب مبيعات الشراكة — شركة الماسة للخدمات الفنية',
+    `المعرض / المحل: ${partner.shopName}`,
+    `المالك: أ/ ${partner.ownerName}`,
+    `نسبة الشركة المتفق عليها: ${partner.commissionRate}%`,
+    '',
+    `عدد العمليات المعتمدة: ${summary.approvedCount}`,
+    `إجمالي المبيعات المعتمدة: ${summary.totalSales.toLocaleString('ar-EG')} ج.م`,
+    `إجمالي عمولة الشركة: ${summary.totalApprovedCommission.toLocaleString('ar-EG')} ج.م`,
+    `المسدد: ${summary.totalPaid.toLocaleString('ar-EG')} ج.م`,
+    `المتبقي للسداد: ${summary.remaining.toLocaleString('ar-EG')} ج.م`,
+    '',
+    'يرجى مراجعة الكشف وتأكيد التسوية.',
+  ];
+  return `https://wa.me/${formatEgyptIntl(partner.phone)}?text=${encodeURIComponent(lines.join('\n'))}`;
+}
+
+export async function registerPartnerApplicant(
+  input: RegisterPartnerInput
+): Promise<{ id: string }> {
+  const cleanId = `prt_${Date.now()}_${Math.floor(100 + Math.random() * 900)}`;
+  const path = `${PARTNERS_COLLECTION}/${cleanId}`;
+  const payload: Record<string, unknown> = {
+    shopName: clamp(input.shopName, 120),
+    ownerName: clamp(input.ownerName, 100),
+    phone: clamp(input.phone, 20),
+    address: clamp(input.address, 220),
+    governorate: input.governorate,
+    registrationStatus: 'pending_review' as RegistrationStatus,
+    commissionRate: DEFAULT_PARTNER_COMMISSION_RATE,
+    agreementAccepted: true,
+    agreementVersion: PARTNER_AGREEMENT_VERSION,
+    accountActive: true,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (input.commercialReg && input.commercialReg.trim().length > 0) {
+    payload.commercialReg = clamp(input.commercialReg, 40);
+  }
+  if (input.username && input.username.trim().length >= 3) {
+    payload.username = normalizeUsername(input.username).slice(0, 32);
+  }
+  if (input.authUid && input.authUid.trim().length > 0) {
+    payload.authUid = clamp(input.authUid, 128);
+  }
+
+  try {
+    await setDoc(doc(db, PARTNERS_COLLECTION, cleanId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+  return { id: cleanId };
+}
+
+export async function fetchAllPartners(): Promise<Partner[]> {
+  try {
+    const q = query(
+      collection(db, PARTNERS_COLLECTION),
+      orderBy('createdAt', 'desc'),
+      limit(100)
+    );
+    const snapshot = await getDocs(q);
+    return snapshot.docs.map((docSnap) => mapPartnerDoc(docSnap.id, docSnap.data()));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, PARTNERS_COLLECTION);
+  }
+}
+
+export async function fetchPartnerProfileByAuthUid(
+  authUid: string
+): Promise<Partner | null> {
+  try {
+    const q = query(
+      collection(db, PARTNERS_COLLECTION),
+      where('authUid', '==', authUid),
+      limit(1)
+    );
+    const snapshot = await getDocs(q);
+    if (snapshot.empty) return null;
+    const docSnap = snapshot.docs[0];
+    return mapPartnerDoc(docSnap.id, docSnap.data());
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, PARTNERS_COLLECTION);
+  }
+}
+
+export async function createPartnerInFirestore(
+  input: UpsertPartnerInput
+): Promise<Partner> {
+  const cleanId = `prt_${Date.now()}_${Math.floor(100 + Math.random() * 900)}`;
+  const path = `${PARTNERS_COLLECTION}/${cleanId}`;
+  const payload: Record<string, unknown> = {
+    shopName: clamp(input.shopName, 120),
+    ownerName: clamp(input.ownerName, 100),
+    phone: clamp(input.phone, 20),
+    address: clamp(input.address, 220),
+    governorate: input.governorate,
+    registrationStatus: input.registrationStatus,
+    commissionRate: Math.min(50, Math.max(0, Number(input.commissionRate) || 0)),
+    agreementAccepted: Boolean(input.agreementAccepted),
+    agreementVersion: PARTNER_AGREEMENT_VERSION,
+    accountActive: input.accountActive ?? true,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (input.commercialReg && input.commercialReg.trim().length > 0) {
+    payload.commercialReg = clamp(input.commercialReg, 40);
+  }
+  if (input.username && input.username.trim().length >= 3) {
+    payload.username = normalizeUsername(input.username).slice(0, 32);
+  }
+  if (input.authUid && input.authUid.trim().length > 0) {
+    payload.authUid = clamp(input.authUid, 128);
+  }
+
+  try {
+    await setDoc(doc(db, PARTNERS_COLLECTION, cleanId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+
+  return {
+    id: cleanId,
+    shopName: payload.shopName as string,
+    ownerName: payload.ownerName as string,
+    phone: payload.phone as string,
+    address: payload.address as string,
+    governorate: payload.governorate as GovernorateOption,
+    commercialReg: payload.commercialReg as string | undefined,
+    username: payload.username as string | undefined,
+    authUid: payload.authUid as string | undefined,
+    accountActive: payload.accountActive as boolean,
+    registrationStatus: payload.registrationStatus as RegistrationStatus,
+    commissionRate: payload.commissionRate as number,
+    agreementAccepted: payload.agreementAccepted as boolean,
+    agreementVersion: PARTNER_AGREEMENT_VERSION,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+export async function updatePartnerInFirestore(
+  id: string,
+  input: UpsertPartnerInput
+): Promise<void> {
+  const path = `${PARTNERS_COLLECTION}/${id}`;
+  const payload: Record<string, unknown> = {
+    shopName: clamp(input.shopName, 120),
+    ownerName: clamp(input.ownerName, 100),
+    phone: clamp(input.phone, 20),
+    address: clamp(input.address, 220),
+    governorate: input.governorate,
+    registrationStatus: input.registrationStatus,
+    commissionRate: Math.min(50, Math.max(0, Number(input.commissionRate) || 0)),
+    agreementAccepted: Boolean(input.agreementAccepted),
+    agreementVersion: PARTNER_AGREEMENT_VERSION,
+    accountActive: input.accountActive ?? true,
+    updatedAt: serverTimestamp(),
+  };
+  if (input.commercialReg && input.commercialReg.trim().length > 0) {
+    payload.commercialReg = clamp(input.commercialReg, 40);
+  }
+  if (input.username && input.username.trim().length >= 3) {
+    payload.username = normalizeUsername(input.username).slice(0, 32);
+  }
+  if (input.authUid && input.authUid.trim().length > 0) {
+    payload.authUid = clamp(input.authUid, 128);
+  }
+
+  try {
+    await updateDoc(doc(db, PARTNERS_COLLECTION, id), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deletePartnerFromFirestore(id: string): Promise<void> {
+  const path = `${PARTNERS_COLLECTION}/${id}`;
+  try {
+    await deleteDoc(doc(db, PARTNERS_COLLECTION, id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function createPartnerSale(input: {
+  partner: Partner;
+  customerName: string;
+  invoiceRef?: string;
+  description: string;
+  saleDate: string;
+  saleAmount: number;
+  status?: PartnerSaleStatus;
+}): Promise<PartnerSale> {
+  const randomNum = Math.floor(1000 + Math.random() * 9000);
+  const referenceCode = `PT-${new Date().getFullYear()}-${randomNum}`;
+  const saleId = `ps_${Date.now()}_${randomNum}`;
+  const path = `${PARTNER_SALES_COLLECTION}/${saleId}`;
+  const amount = Math.max(0, Math.min(10000000, Number(input.saleAmount) || 0));
+  const rate = Math.min(50, Math.max(0, input.partner.commissionRate));
+  const companyShare = Math.round(((amount * rate) / 100) * 100) / 100;
+  const status: PartnerSaleStatus = input.status ?? 'pending_approval';
+
+  const payload: Record<string, unknown> = {
+    referenceCode,
+    partnerId: input.partner.id,
+    shopName: clamp(input.partner.shopName, 120),
+    ownerName: clamp(input.partner.ownerName, 100),
+    customerName: clamp(input.customerName, 100),
+    description: clamp(input.description, 400),
+    saleDate: clamp(input.saleDate, 10),
+    saleAmount: amount,
+    commissionRate: rate,
+    companyShare,
+    status,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (input.partner.authUid) {
+    payload.partnerAuthUid = clamp(input.partner.authUid, 128);
+  }
+  if (input.invoiceRef && input.invoiceRef.trim().length > 0) {
+    payload.invoiceRef = clamp(input.invoiceRef, 60);
+  }
+
+  try {
+    await setDoc(doc(db, PARTNER_SALES_COLLECTION, saleId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+
+  return {
+    id: saleId,
+    referenceCode,
+    partnerId: input.partner.id,
+    partnerAuthUid: input.partner.authUid,
+    shopName: input.partner.shopName,
+    ownerName: input.partner.ownerName,
+    customerName: payload.customerName as string,
+    invoiceRef: payload.invoiceRef as string | undefined,
+    description: payload.description as string,
+    saleDate: payload.saleDate as string,
+    saleAmount: amount,
+    commissionRate: rate,
+    companyShare,
+    status,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+export async function fetchAllPartnerSalesForAdmin(): Promise<PartnerSale[]> {
+  try {
+    const q = query(
+      collection(db, PARTNER_SALES_COLLECTION),
+      orderBy('createdAt', 'desc'),
+      limit(150)
+    );
+    const snapshot = await getDocs(q);
+    return snapshot.docs.map((docSnap) =>
+      mapPartnerSaleDoc(docSnap.id, docSnap.data())
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, PARTNER_SALES_COLLECTION);
+  }
+}
+
+export async function fetchSalesForPartner(authUid: string): Promise<PartnerSale[]> {
+  try {
+    const q = query(
+      collection(db, PARTNER_SALES_COLLECTION),
+      where('partnerAuthUid', '==', authUid),
+      limit(100)
+    );
+    const snapshot = await getDocs(q);
+    const rows = snapshot.docs.map((docSnap) =>
+      mapPartnerSaleDoc(docSnap.id, docSnap.data())
+    );
+    return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, PARTNER_SALES_COLLECTION);
+  }
+}
+
+export async function updatePartnerSaleStatusInFirestore(
+  saleId: string,
+  patch: {
+    status: PartnerSaleStatus;
+    adminNote?: string;
+    saleAmount?: number;
+    commissionRate?: number;
+  }
+): Promise<number | undefined> {
+  const path = `${PARTNER_SALES_COLLECTION}/${saleId}`;
+  const updatePayload: Record<string, unknown> = {
+    status: patch.status,
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof patch.adminNote === 'string') {
+    updatePayload.adminNote = clamp(patch.adminNote, 250);
+  }
+  let nextShare: number | undefined;
+  if (
+    typeof patch.saleAmount === 'number' &&
+    typeof patch.commissionRate === 'number'
+  ) {
+    const amt = Math.max(0, Math.min(10000000, patch.saleAmount));
+    const rate = Math.max(0, Math.min(50, patch.commissionRate));
+    nextShare = Math.round(((amt * rate) / 100) * 100) / 100;
+    updatePayload.saleAmount = amt;
+    updatePayload.commissionRate = rate;
+    updatePayload.companyShare = nextShare;
+  }
+
+  try {
+    await updateDoc(doc(db, PARTNER_SALES_COLLECTION, saleId), updatePayload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+  return nextShare;
+}
+
+export async function deletePartnerSaleFromFirestore(saleId: string): Promise<void> {
+  const path = `${PARTNER_SALES_COLLECTION}/${saleId}`;
+  try {
+    await deleteDoc(doc(db, PARTNER_SALES_COLLECTION, saleId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// =====================================
+// Registered Customer Accounts
+// =====================================
+
+export async function createCustomerAccountInFirestore(input: {
+  uid: string;
+  username: string;
+  name: string;
+  phone: string;
+  area: string;
+  address: string;
+}): Promise<CustomerAccount> {
+  const cleanUid = clamp(input.uid, 128);
+  const cleanUsername = normalizeUsername(input.username).slice(0, 32);
+  const path = `${CUSTOMERS_COLLECTION}/${cleanUid}`;
+  const payload = {
+    username: cleanUsername,
+    name: clamp(input.name, 100),
+    phone: clamp(input.phone, 20),
+    area: clamp(input.area, 80),
+    address: clamp(input.address, 220),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, CUSTOMERS_COLLECTION, cleanUid), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+
+  return {
+    uid: cleanUid,
+    username: cleanUsername,
+    name: payload.name,
+    phone: payload.phone,
+    area: payload.area,
+    address: payload.address,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+export async function fetchCustomerAccountByUid(
+  uid: string
+): Promise<CustomerAccount | null> {
+  const path = `${CUSTOMERS_COLLECTION}/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, CUSTOMERS_COLLECTION, uid));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    return {
+      uid: snap.id,
+      username: String(data.username ?? ''),
+      name: String(data.name ?? ''),
+      phone: String(data.phone ?? ''),
+      area: String(data.area ?? ''),
+      address: String(data.address ?? ''),
+      createdAt: toIsoString(data.createdAt),
+      updatedAt: data.updatedAt ? toIsoString(data.updatedAt) : undefined,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function fetchOrdersForCustomer(
+  customerUid: string
+): Promise<ServiceRequest[]> {
+  try {
+    const q = query(
+      collection(db, REQUESTS_COLLECTION),
+      where('customerUid', '==', customerUid),
+      limit(100)
+    );
+    const snapshot = await getDocs(q);
+    const rows = snapshot.docs.map((docSnap) => {
+      const data = docSnap.data();
+      return {
+        id: docSnap.id,
+        referenceCode: String(data.referenceCode ?? ''),
+        customerName: String(data.customerName ?? ''),
+        phone: String(data.phone ?? ''),
+        area: String(data.area ?? ''),
+        address: String(data.address ?? ''),
+        serviceId: String(data.serviceId ?? ''),
+        serviceTitle: String(data.serviceTitle ?? ''),
+        preferredDate: String(data.preferredDate ?? ''),
+        preferredSlot: String(data.preferredSlot ?? ''),
+        notes: String(data.notes ?? ''),
+        estimateSummary: data.estimateSummary ? String(data.estimateSummary) : undefined,
+        status: (data.status as RequestStatus) ?? 'pending',
+        source: (data.source as RequestSource) ?? 'web',
+        customerUid: data.customerUid ? String(data.customerUid) : undefined,
+        assignedTechnicianId: data.assignedTechnicianId
+          ? String(data.assignedTechnicianId)
+          : undefined,
+        assignedTechnicianName: data.assignedTechnicianName
+          ? String(data.assignedTechnicianName)
+          : undefined,
+        assignedTechnicianPhone: data.assignedTechnicianPhone
+          ? String(data.assignedTechnicianPhone)
+          : undefined,
+        acceptedByTech: Boolean(data.acceptedByTech),
+        createdAt: toIsoString(data.createdAt),
+        updatedAt: data.updatedAt ? toIsoString(data.updatedAt) : undefined,
+        syncedToCloud: true,
+      };
+    });
+    return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, REQUESTS_COLLECTION);
+  }
+}
+
+// =====================================
+// Unified Role Resolver (Single Sign-In)
+// =====================================
+
+export async function resolveUserRole(user: User): Promise<ResolvedUserRole> {
+  if (
+    user.emailVerified &&
+    user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
+  ) {
+    return { kind: 'admin' };
+  }
+
+  const admin = await fetchAdminAccountByUid(user.uid).catch(() => null);
+  if (admin && admin.active) {
+    return { kind: 'admin' };
+  }
+
+  const tech = await fetchTechnicianProfileByAuthUid(user.uid).catch(() => null);
+  if (tech) {
+    return { kind: 'technician', profile: tech };
+  }
+
+  const partner = await fetchPartnerProfileByAuthUid(user.uid).catch(() => null);
+  if (partner) {
+    return { kind: 'partner', profile: partner };
+  }
+
+  const customer = await fetchCustomerAccountByUid(user.uid).catch(() => null);
+  if (customer) {
+    return { kind: 'customer', profile: customer };
+  }
+
+  return { kind: 'unknown' };
+}
+
+// =====================================
+// Open Order Board & Technician Bidding
+// =====================================
+
+function mapPublicOrderDoc(data: Record<string, unknown>, fallbackRef: string): PublicOrder {
+  return {
+    referenceCode: String(data.referenceCode ?? fallbackRef),
+    requestId: String(data.requestId ?? ''),
+    serviceTitle: String(data.serviceTitle ?? ''),
+    area: String(data.area ?? ''),
+    preferredDate: String(data.preferredDate ?? ''),
+    preferredSlot: String(data.preferredSlot ?? ''),
+    notes: String(data.notes ?? ''),
+    estimateSummary: data.estimateSummary ? String(data.estimateSummary) : undefined,
+    status: (data.status as RequestStatus) ?? 'pending',
+    bidsCount: typeof data.bidsCount === 'number' ? data.bidsCount : 0,
+    createdAt: toIsoString(data.createdAt),
+    updatedAt: toIsoString(data.updatedAt),
+  };
+}
+
+function mapOrderBidDoc(id: string, data: Record<string, unknown>): OrderBid {
+  return {
+    id,
+    referenceCode: String(data.referenceCode ?? ''),
+    requestId: String(data.requestId ?? ''),
+    technicianId: String(data.technicianId ?? ''),
+    technicianAuthUid: String(data.technicianAuthUid ?? ''),
+    technicianName: String(data.technicianName ?? ''),
+    specialty: String(data.specialty ?? ''),
+    avgRating: typeof data.avgRating === 'number' ? data.avgRating : 0,
+    ratingCount: typeof data.ratingCount === 'number' ? data.ratingCount : 0,
+    proposedPrice: typeof data.proposedPrice === 'number' ? data.proposedPrice : 0,
+    message: String(data.message ?? ''),
+    status: (data.status as OrderBidStatus) ?? 'pending',
+    createdAt: toIsoString(data.createdAt),
+    updatedAt: toIsoString(data.updatedAt),
+  };
+}
+
+export async function fetchOpenPublicOrders(): Promise<PublicOrder[]> {
+  try {
+    const q = query(
+      collection(db, PUBLIC_ORDERS_COLLECTION),
+      where('status', '==', 'pending'),
+      limit(80)
+    );
+    const snapshot = await getDocs(q);
+    const rows = snapshot.docs.map((d) => mapPublicOrderDoc(d.data(), d.id));
+    return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, PUBLIC_ORDERS_COLLECTION);
+  }
+}
+
+export async function fetchBidsForOrder(referenceCode: string): Promise<OrderBid[]> {
+  const code = referenceCode.trim().toUpperCase();
+  if (!/^MS-[0-9]{4}-[0-9]{4}$/.test(code)) return [];
+  const path = `${TRACKING_COLLECTION}/${code}/bids`;
+  try {
+    const snapshot = await getDocs(collection(db, TRACKING_COLLECTION, code, 'bids'));
+    const rows = snapshot.docs.map((d) => mapOrderBidDoc(d.id, d.data()));
+    return rows.sort((a, b) => a.proposedPrice - b.proposedPrice);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function submitTechnicianBid(input: {
+  publicOrder: PublicOrder;
+  technician: Technician;
+  proposedPrice: number;
+  message: string;
+  existingBid?: OrderBid | null;
+}): Promise<OrderBid> {
+  const code = input.publicOrder.referenceCode.trim().toUpperCase();
+  const authUid = input.technician.authUid ?? auth.currentUser?.uid ?? '';
+  const bidId = input.existingBid?.id ?? `bid_${authUid.slice(0, 16)}_${Date.now()}`;
+  const price = Math.max(1, Math.min(5000000, Math.round(Number(input.proposedPrice) || 0)));
+  const cleanMsg = clamp(input.message, 400);
+  const bidRef = doc(db, TRACKING_COLLECTION, code, 'bids', bidId);
+
+  try {
+    if (input.existingBid) {
+      await updateDoc(bidRef, {
+        proposedPrice: price,
+        message: cleanMsg,
+        updatedAt: serverTimestamp(),
+      });
+      return {
+        ...input.existingBid,
+        proposedPrice: price,
+        message: cleanMsg,
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    const batch = writeBatch(db);
+    batch.set(bidRef, {
+      referenceCode: code,
+      requestId: clamp(input.publicOrder.requestId, 128),
+      technicianId: clamp(input.technician.id, 128),
+      technicianAuthUid: clamp(authUid, 128),
+      technicianName: clamp(input.technician.name, 100),
+      specialty: clamp(input.technician.specialty, 100),
+      avgRating: Number(input.technician.avgRating || 0),
+      ratingCount: Number(input.technician.ratingCount || 0),
+      proposedPrice: price,
+      message: cleanMsg,
+      status: 'pending' as OrderBidStatus,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, PUBLIC_ORDERS_COLLECTION, code), {
+      bidsCount: (input.publicOrder.bidsCount ?? 0) + 1,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `${TRACKING_COLLECTION}/${code}/bids/${bidId}`);
+  }
+
+  return {
+    id: bidId,
+    referenceCode: code,
+    requestId: input.publicOrder.requestId,
+    technicianId: input.technician.id,
+    technicianAuthUid: authUid,
+    technicianName: input.technician.name,
+    specialty: input.technician.specialty,
+    avgRating: input.technician.avgRating,
+    ratingCount: input.technician.ratingCount,
+    proposedPrice: price,
+    message: cleanMsg,
+    status: 'pending',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export async function acceptTechnicianBid(input: {
+  referenceCode: string;
+  bid: OrderBid;
+  allBids: OrderBid[];
+}): Promise<void> {
+  const code = input.referenceCode.trim().toUpperCase();
+  const path = `${TRACKING_COLLECTION}/${code}`;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, TRACKING_COLLECTION, code), {
+      status: 'assigned' as RequestStatus,
+      assignedTechnicianId: clamp(input.bid.technicianId, 128),
+      assignedTechnicianAuthUid: clamp(input.bid.technicianAuthUid, 128),
+      assignedTechnicianName: clamp(input.bid.technicianName, 100),
+      acceptedBidId: clamp(input.bid.id, 128),
+      agreedPrice: Math.max(1, Number(input.bid.proposedPrice) || 0),
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, TRACKING_COLLECTION, code, 'bids', input.bid.id), {
+      status: 'accepted' as OrderBidStatus,
+      updatedAt: serverTimestamp(),
+    });
+    for (const other of input.allBids) {
+      if (other.id !== input.bid.id && other.status === 'pending') {
+        batch.update(doc(db, TRACKING_COLLECTION, code, 'bids', other.id), {
+          status: 'rejected' as OrderBidStatus,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+    const pubRef = doc(db, PUBLIC_ORDERS_COLLECTION, code);
+    const pubSnap = await getDoc(pubRef);
+    if (pubSnap.exists() && pubSnap.data().status === 'pending') {
+      batch.update(pubRef, {
+        status: 'assigned' as RequestStatus,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function syncTechnicianRatingsInFirestore(
+  technicians: Technician[],
+  reviews: TechnicianReview[]
+): Promise<number> {
+  let updatedCount = 0;
+  for (const tech of technicians) {
+    const matching = reviews.filter(
+      (r) => r.technicianId === tech.id || (tech.authUid && r.technicianAuthUid === tech.authUid)
+    );
+    const count = matching.length;
+    const avg =
+      count > 0
+        ? Math.round((matching.reduce((sum, r) => sum + r.score, 0) / count) * 10) / 10
+        : 0;
+    if (count !== tech.ratingCount || avg !== tech.avgRating) {
+      try {
+        await updateDoc(doc(db, TECHNICIANS_COLLECTION, tech.id), {
+          avgRating: avg,
+          ratingCount: count,
+          updatedAt: serverTimestamp(),
+        });
+        updatedCount += 1;
+      } catch {
+        // Ignore single doc error during batch sync
+      }
+    }
+  }
+  return updatedCount;
+}
+
+// =====================================
+// Merchant Storefront (Products, Orders, Reviews)
+// =====================================
+
+function mapMerchantProductDoc(id: string, data: Record<string, unknown>): MerchantProduct {
+  return {
+    id,
+    partnerId: String(data.partnerId ?? ''),
+    partnerAuthUid: String(data.partnerAuthUid ?? ''),
+    shopName: String(data.shopName ?? ''),
+    governorate: (data.governorate as GovernorateOption) ?? 'الغربية والدقهلية',
+    category: (data.category as ProductCategory) ?? 'أخرى',
+    title: String(data.title ?? ''),
+    description: String(data.description ?? ''),
+    unit: String(data.unit ?? 'قطعة'),
+    price: typeof data.price === 'number' ? data.price : 0,
+    available: Boolean(data.available),
+    createdAt: toIsoString(data.createdAt),
+    updatedAt: toIsoString(data.updatedAt),
+  };
+}
+
+function mapStoreOrderDoc(id: string, data: Record<string, unknown>): StoreOrder {
+  return {
+    id,
+    referenceCode: String(data.referenceCode ?? ''),
+    partnerId: String(data.partnerId ?? ''),
+    partnerAuthUid: data.partnerAuthUid ? String(data.partnerAuthUid) : undefined,
+    shopName: String(data.shopName ?? ''),
+    productId: String(data.productId ?? ''),
+    productTitle: String(data.productTitle ?? ''),
+    unit: String(data.unit ?? 'قطعة'),
+    unitPrice: typeof data.unitPrice === 'number' ? data.unitPrice : 0,
+    quantity: typeof data.quantity === 'number' ? data.quantity : 1,
+    totalAmount: typeof data.totalAmount === 'number' ? data.totalAmount : 0,
+    customerName: String(data.customerName ?? ''),
+    phone: String(data.phone ?? ''),
+    area: String(data.area ?? ''),
+    address: String(data.address ?? ''),
+    notes: String(data.notes ?? ''),
+    customerUid: data.customerUid ? String(data.customerUid) : undefined,
+    status: (data.status as StoreOrderStatus) ?? 'new',
+    saleRecorded: Boolean(data.saleRecorded),
+    createdAt: toIsoString(data.createdAt),
+    updatedAt: toIsoString(data.updatedAt),
+  };
+}
+
+function mapMerchantReviewDoc(id: string, data: Record<string, unknown>): MerchantReview {
+  return {
+    id,
+    referenceCode: String(data.referenceCode ?? id),
+    partnerId: String(data.partnerId ?? ''),
+    partnerAuthUid: data.partnerAuthUid ? String(data.partnerAuthUid) : undefined,
+    shopName: String(data.shopName ?? ''),
+    reviewerName: String(data.reviewerName ?? ''),
+    score: typeof data.score === 'number' ? data.score : 0,
+    comment: String(data.comment ?? ''),
+    createdAt: toIsoString(data.createdAt),
+  };
+}
+
+export async function fetchPublicMerchantProducts(): Promise<MerchantProduct[]> {
+  try {
+    const q = query(
+      collection(db, MERCHANT_PRODUCTS_COLLECTION),
+      orderBy('createdAt', 'desc'),
+      limit(200)
+    );
+    const snapshot = await getDocs(q);
+    return snapshot.docs.map((d) => mapMerchantProductDoc(d.id, d.data()));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, MERCHANT_PRODUCTS_COLLECTION);
+  }
+}
+
+export async function fetchProductsByPartner(partnerAuthUid: string): Promise<MerchantProduct[]> {
+  try {
+    const q = query(
+      collection(db, MERCHANT_PRODUCTS_COLLECTION),
+      where('partnerAuthUid', '==', partnerAuthUid),
+      limit(150)
+    );
+    const snapshot = await getDocs(q);
+    const rows = snapshot.docs.map((d) => mapMerchantProductDoc(d.id, d.data()));
+    return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, MERCHANT_PRODUCTS_COLLECTION);
+  }
+}
+
+export async function createMerchantProduct(input: {
+  partner: Partner;
+  category: ProductCategory;
+  title: string;
+  description: string;
+  unit: string;
+  price: number;
+  available?: boolean;
+}): Promise<MerchantProduct> {
+  const cleanId = `prd_${Date.now()}_${Math.floor(100 + Math.random() * 900)}`;
+  const path = `${MERCHANT_PRODUCTS_COLLECTION}/${cleanId}`;
+  const authUid = input.partner.authUid ?? auth.currentUser?.uid ?? '';
+  const price = Math.max(1, Math.min(5000000, Math.round(Number(input.price) || 0)));
+  const payload = {
+    partnerId: clamp(input.partner.id, 128),
+    partnerAuthUid: clamp(authUid, 128),
+    shopName: clamp(input.partner.shopName, 120),
+    governorate: input.partner.governorate,
+    category: input.category,
+    title: clamp(input.title, 140),
+    description: clamp(input.description, 400),
+    unit: clamp(input.unit, 40) || 'قطعة',
+    price,
+    available: input.available ?? true,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, MERCHANT_PRODUCTS_COLLECTION, cleanId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+
+  return {
+    id: cleanId,
+    partnerId: payload.partnerId,
+    partnerAuthUid: payload.partnerAuthUid,
+    shopName: payload.shopName,
+    governorate: payload.governorate,
+    category: payload.category,
+    title: payload.title,
+    description: payload.description,
+    unit: payload.unit,
+    price,
+    available: payload.available,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export async function updateMerchantProduct(
+  productId: string,
+  patch: {
+    category: ProductCategory;
+    title: string;
+    description: string;
+    unit: string;
+    price: number;
+    available: boolean;
+  }
+): Promise<void> {
+  const path = `${MERCHANT_PRODUCTS_COLLECTION}/${productId}`;
+  try {
+    await updateDoc(doc(db, MERCHANT_PRODUCTS_COLLECTION, productId), {
+      category: patch.category,
+      title: clamp(patch.title, 140),
+      description: clamp(patch.description, 400),
+      unit: clamp(patch.unit, 40) || 'قطعة',
+      price: Math.max(1, Math.min(5000000, Math.round(Number(patch.price) || 0))),
+      available: Boolean(patch.available),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteMerchantProduct(productId: string): Promise<void> {
+  const path = `${MERCHANT_PRODUCTS_COLLECTION}/${productId}`;
+  try {
+    await deleteDoc(doc(db, MERCHANT_PRODUCTS_COLLECTION, productId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// Public customer order for a merchant product (strictly zero commission fields!)
+export async function createStoreOrder(input: {
+  product: MerchantProduct;
+  quantity: number;
+  customerName: string;
+  phone: string;
+  area: string;
+  address: string;
+  notes: string;
+}): Promise<StoreOrder> {
+  const randomNum = Math.floor(1000 + Math.random() * 9000);
+  const referenceCode = `ST-${new Date().getFullYear()}-${randomNum}`;
+  const orderId = `sto_${Date.now()}_${randomNum}`;
+  const qty = Math.max(1, Math.min(1000, Math.round(Number(input.quantity) || 1)));
+  const totalAmount = Math.round(input.product.price * qty);
+
+  const orderPayload: Record<string, unknown> = {
+    referenceCode,
+    partnerId: clamp(input.product.partnerId, 128),
+    partnerAuthUid: clamp(input.product.partnerAuthUid, 128),
+    shopName: clamp(input.product.shopName, 120),
+    productId: clamp(input.product.id, 128),
+    productTitle: clamp(input.product.title, 140),
+    unit: clamp(input.product.unit, 40),
+    unitPrice: input.product.price,
+    quantity: qty,
+    totalAmount,
+    customerName: clamp(input.customerName, 100),
+    phone: clamp(input.phone, 20),
+    area: clamp(input.area, 80),
+    address: clamp(input.address, 250),
+    notes: clamp(input.notes, 400),
+    status: 'new' as StoreOrderStatus,
+    saleRecorded: false,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  const currentUid = auth.currentUser?.uid;
+  if (currentUid && /^[a-zA-Z0-9_-]{1,128}$/.test(currentUid)) {
+    orderPayload.customerUid = currentUid;
+  }
+
+  const trackingPayload: Record<string, unknown> = {
+    referenceCode,
+    partnerId: clamp(input.product.partnerId, 128),
+    partnerAuthUid: clamp(input.product.partnerAuthUid, 128),
+    shopName: clamp(input.product.shopName, 120),
+    productTitle: clamp(input.product.title, 140),
+    quantity: qty,
+    totalAmount,
+    status: 'new' as StoreOrderStatus,
+    ratingSubmitted: false,
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, STORE_ORDERS_COLLECTION, orderId), orderPayload);
+    batch.set(doc(db, STORE_TRACKING_COLLECTION, referenceCode), trackingPayload);
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `${STORE_ORDERS_COLLECTION}/${orderId}`);
+  }
+
+  return {
+    id: orderId,
+    referenceCode,
+    partnerId: orderPayload.partnerId as string,
+    partnerAuthUid: orderPayload.partnerAuthUid as string,
+    shopName: orderPayload.shopName as string,
+    productId: orderPayload.productId as string,
+    productTitle: orderPayload.productTitle as string,
+    unit: orderPayload.unit as string,
+    unitPrice: input.product.price,
+    quantity: qty,
+    totalAmount,
+    customerName: orderPayload.customerName as string,
+    phone: orderPayload.phone as string,
+    area: orderPayload.area as string,
+    address: orderPayload.address as string,
+    notes: orderPayload.notes as string,
+    customerUid: currentUid,
+    status: 'new',
+    saleRecorded: false,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export async function fetchStoreOrderTracking(
+  referenceCode: string
+): Promise<StoreOrderTracking | null> {
+  const code = referenceCode.trim().toUpperCase();
+  if (!/^ST-[0-9]{4}-[0-9]{4}$/.test(code)) return null;
+  const path = `${STORE_TRACKING_COLLECTION}/${code}`;
+  try {
+    const snap = await getDoc(doc(db, STORE_TRACKING_COLLECTION, code));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    return {
+      referenceCode: String(data.referenceCode ?? code),
+      partnerId: String(data.partnerId ?? ''),
+      partnerAuthUid: data.partnerAuthUid ? String(data.partnerAuthUid) : undefined,
+      shopName: String(data.shopName ?? ''),
+      productTitle: String(data.productTitle ?? ''),
+      quantity: typeof data.quantity === 'number' ? data.quantity : 1,
+      totalAmount: typeof data.totalAmount === 'number' ? data.totalAmount : 0,
+      status: (data.status as StoreOrderStatus) ?? 'new',
+      ratingSubmitted: Boolean(data.ratingSubmitted),
+      updatedAt: toIsoString(data.updatedAt),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function fetchStoreOrdersForPartner(partnerAuthUid: string): Promise<StoreOrder[]> {
+  try {
+    const q = query(
+      collection(db, STORE_ORDERS_COLLECTION),
+      where('partnerAuthUid', '==', partnerAuthUid),
+      limit(150)
+    );
+    const snapshot = await getDocs(q);
+    const rows = snapshot.docs.map((d) => mapStoreOrderDoc(d.id, d.data()));
+    return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, STORE_ORDERS_COLLECTION);
+  }
+}
+
+export async function fetchAllStoreOrdersForAdmin(): Promise<StoreOrder[]> {
+  try {
+    const q = query(
+      collection(db, STORE_ORDERS_COLLECTION),
+      orderBy('createdAt', 'desc'),
+      limit(150)
+    );
+    const snapshot = await getDocs(q);
+    return snapshot.docs.map((d) => mapStoreOrderDoc(d.id, d.data()));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, STORE_ORDERS_COLLECTION);
+  }
+}
+
+export async function updateStoreOrderStatus(
+  order: StoreOrder,
+  status: StoreOrderStatus
+): Promise<void> {
+  const path = `${STORE_ORDERS_COLLECTION}/${order.id}`;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, STORE_ORDERS_COLLECTION, order.id), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, STORE_TRACKING_COLLECTION, order.referenceCode), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function confirmStoreOrderAndRecordSale(
+  order: StoreOrder,
+  partner: Partner
+): Promise<PartnerSale> {
+  const sale = await createPartnerSale({
+    partner,
+    customerName: order.customerName,
+    invoiceRef: order.referenceCode,
+    description: `${order.productTitle} × ${order.quantity} ${order.unit}`,
+    saleDate: new Date().toISOString().slice(0, 10),
+    saleAmount: order.totalAmount,
+    status: 'pending_approval',
+  });
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, STORE_ORDERS_COLLECTION, order.id), {
+      status: 'confirmed' as StoreOrderStatus,
+      saleRecorded: true,
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, STORE_TRACKING_COLLECTION, order.referenceCode), {
+      status: 'confirmed' as StoreOrderStatus,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `${STORE_ORDERS_COLLECTION}/${order.id}`);
+  }
+  return sale;
+}
+
+export async function fetchPublicMerchantReviews(): Promise<MerchantReview[]> {
+  try {
+    const q = query(
+      collection(db, MERCHANT_REVIEWS_COLLECTION),
+      orderBy('createdAt', 'desc'),
+      limit(200)
+    );
+    const snapshot = await getDocs(q);
+    return snapshot.docs.map((d) => mapMerchantReviewDoc(d.id, d.data()));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, MERCHANT_REVIEWS_COLLECTION);
+  }
+}
+
+export async function submitMerchantReview(input: {
+  referenceCode: string;
+  partnerId: string;
+  partnerAuthUid?: string;
+  shopName: string;
+  reviewerName: string;
+  score: number;
+  comment: string;
+}): Promise<void> {
+  const code = input.referenceCode.trim().toUpperCase();
+  const path = `${MERCHANT_REVIEWS_COLLECTION}/${code}`;
+  const reviewPayload: Record<string, unknown> = {
+    referenceCode: code,
+    partnerId: clamp(input.partnerId, 128),
+    shopName: clamp(input.shopName, 120),
+    reviewerName: clamp(input.reviewerName, 80) || 'عميل',
+    score: Math.min(5, Math.max(1, Math.round(input.score))),
+    comment: clamp(input.comment, 400),
+    createdAt: serverTimestamp(),
+  };
+  if (input.partnerAuthUid && input.partnerAuthUid.trim().length > 0) {
+    reviewPayload.partnerAuthUid = clamp(input.partnerAuthUid, 128);
+  }
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, MERCHANT_REVIEWS_COLLECTION, code), reviewPayload);
+    batch.update(doc(db, STORE_TRACKING_COLLECTION, code), {
+      ratingSubmitted: true,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export function buildStoreOrderWhatsAppUrl(order: StoreOrder): string {
+  const lines = [
+    'السلام عليكم شركة الماسة للخدمات الفنية،',
+    'أرغب في تأكيد طلب شراء من معرض التجار:',
+    '',
+    `رقم الطلب: ${order.referenceCode}`,
+    `المعرض: ${order.shopName}`,
+    `الصنف: ${order.productTitle}`,
+    `الكمية: ${order.quantity} ${order.unit}`,
+    `الإجمالي: ${order.totalAmount.toLocaleString('ar-EG')} ج.م`,
+    `العميل: ${order.customerName}`,
+    `الهاتف: ${order.phone}`,
+    `المنطقة: ${order.area}`,
+    `العنوان: ${order.address}`,
+  ];
+  if (order.notes.trim()) {
+    lines.push(`ملاحظات: ${order.notes.trim()}`);
+  }
+  return `https://wa.me/${WHATSAPP_INTL}?text=${encodeURIComponent(lines.join('\n'))}`;
+}
+
+export function buildStoreOrderCustomerWhatsAppUrl(order: StoreOrder): string {
+  const text = `مرحباً أ/ ${order.customerName}، نتواصل معكم من ${order.shopName} بخصوص طلبكم رقم ${order.referenceCode} (${order.productTitle} × ${order.quantity}). حالة الطلب: ${STORE_ORDER_STATUS_LABELS[order.status]}.`;
+  return `https://wa.me/${formatEgyptIntl(order.phone)}?text=${encodeURIComponent(text)}`;
+}
+
+// =====================================
+// Technician Acceptance, Invoice & Payment Proof
+// =====================================
+
+export async function acceptAssignedOrderByTechnician(
+  order: ServiceRequest
+): Promise<void> {
+  const path = `${REQUESTS_COLLECTION}/${order.id}`;
+  const nextStatus: RequestStatus =
+    order.status === 'completed' ? 'completed' : 'confirmed';
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, REQUESTS_COLLECTION, order.id), {
+      acceptedByTech: true,
+      status: nextStatus,
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, TRACKING_COLLECTION, order.referenceCode), {
+      acceptedByTech: true,
+      status: nextStatus,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function completeOrderByTechnician(
+  order: ServiceRequest,
+  jobAmount: number,
+  commissionRate: number
+): Promise<{ jobAmount: number; commissionRate: number; companyShare: number }> {
+  const path = `${REQUESTS_COLLECTION}/${order.id}`;
+  const cleanAmount = Math.max(0, Math.min(5000000, Math.round(Number(jobAmount) || 0)));
+  const cleanRate =
+    typeof order.commissionRate === 'number'
+      ? order.commissionRate
+      : Math.min(60, Math.max(0, Number(commissionRate) || DEFAULT_COMMISSION_RATE));
+  const companyShare = Math.round(((cleanAmount * cleanRate) / 100) * 100) / 100;
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, REQUESTS_COLLECTION, order.id), {
+      status: 'completed' as RequestStatus,
+      acceptedByTech: true,
+      jobAmount: cleanAmount,
+      commissionRate: cleanRate,
+      companyShare,
+      paymentProofStatus:
+        order.paymentProofStatus === 'submitted' ||
+        order.paymentProofStatus === 'verified'
+          ? order.paymentProofStatus
+          : ('awaiting_transfer' as PaymentProofStatus),
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, TRACKING_COLLECTION, order.referenceCode), {
+      status: 'completed' as RequestStatus,
+      acceptedByTech: true,
+      updatedAt: serverTimestamp(),
+    });
+    try {
+      const pubRef = doc(db, PUBLIC_ORDERS_COLLECTION, order.referenceCode);
+      const pubSnap = await getDoc(pubRef);
+      if (pubSnap.exists()) {
+        batch.update(pubRef, {
+          status: 'completed' as RequestStatus,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch {
+      // Ignore if legacy order has no public_orders doc
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+
+  return { jobAmount: cleanAmount, commissionRate: cleanRate, companyShare };
+}
+
+export async function submitTechnicianPaymentProof(
+  orderId: string,
+  proofDataUrl: string,
+  proofNote: string
+): Promise<void> {
+  const path = `${REQUESTS_COLLECTION}/${orderId}`;
+  try {
+    await updateDoc(doc(db, REQUESTS_COLLECTION, orderId), {
+      paymentProofData: proofDataUrl,
+      paymentProofNote: clamp(proofNote, 200),
+      paymentProofStatus: 'submitted' as PaymentProofStatus,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function reviewTechnicianPaymentProof(
+  orderId: string,
+  decision: 'verified' | 'rejected',
+  adminNote: string
+): Promise<void> {
+  const path = `${REQUESTS_COLLECTION}/${orderId}`;
+  try {
+    await updateDoc(doc(db, REQUESTS_COLLECTION, orderId), {
+      paymentProofStatus: decision as PaymentProofStatus,
+      commissionPaid: decision === 'verified',
+      paymentNote: clamp(adminNote, 200),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+// Client-side receipt image compression to keep base64 data URL well under Firestore 1MB limit
+export async function compressReceiptImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('READ_FAILED'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('IMAGE_INVALID'));
+      img.onload = () => {
+        const maxDim = 900;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('CANVAS_FAILED'));
+          return;
+        }
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+
+        let quality = 0.72;
+        let dataUrl = canvas.toDataURL('image/jpeg', quality);
+        while (dataUrl.length > 360000 && quality > 0.35) {
+          quality -= 0.1;
+          dataUrl = canvas.toDataURL('image/jpeg', quality);
+        }
+        if (dataUrl.length > 395000) {
+          reject(new Error('IMAGE_TOO_LARGE'));
+          return;
+        }
+        resolve(dataUrl);
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+// Customer-facing WhatsApp invoice (strictly zero mention of internal commissions!)
+export function buildTechnicianInvoiceWhatsAppUrl(
+  order: ServiceRequest,
+  technicianName: string,
+  amount: number,
+  extraNotes?: string
+): string {
+  const dateLabel = new Date().toLocaleDateString('ar-EG');
+  const lines = [
+    '🧾 *فاتورة خدمة — الماسة للخدمات الفنية*',
+    '━━━━━━━━━━━━━━',
+    `رقم الطلب: ${order.referenceCode}`,
+    `التاريخ: ${dateLabel}`,
+    `العميل: أ/ ${order.customerName}`,
+    `الخدمة: ${order.serviceTitle}`,
+    `المنطقة: ${order.area}`,
+    `الفني المنفّذ: ${technicianName}`,
+    '━━━━━━━━━━━━━━',
+    `إجمالي التكلفة: *${amount.toLocaleString('ar-EG')} ج.م*`,
+  ];
+  if (extraNotes && extraNotes.trim().length > 0) {
+    lines.push(`تفاصيل / ملاحظات: ${extraNotes.trim()}`);
+  }
+  lines.push(
+    '',
+    'شكراً لاختياركم الماسة للخدمات الفنية! 🌟',
+    'يمكنكم تقييم الخدمة عبر صفحة «متابعة الطلب» باستخدام رقم الطلب أعلاه.'
+  );
+  return `https://wa.me/${formatEgyptIntl(order.phone)}?text=${encodeURIComponent(lines.join('\n'))}`;
+}
+

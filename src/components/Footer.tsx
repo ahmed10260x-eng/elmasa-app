@@ -5,6 +5,7 @@ import {
   PHONE_SECONDARY_HREF,
   WHATSAPP_DISPLAY,
 } from '../data/services';
+import { BrandLogo } from './BrandLogo';
 
 interface FooterProps {
   onNavigate: (view: AppView) => void;
@@ -13,22 +14,20 @@ interface FooterProps {
 
 export function Footer({ onNavigate, onOpenRequests }: FooterProps) {
   return (
-    <footer className="no-print bg-white border-t border-[#E2E8F0]">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#526071]">
-        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-          <span className="font-display font-bold text-[#0B192C]">
-            الماسة للخدمات الفنية
-          </span>
+    <footer className="no-print bg-[#FAF9F6]/85 backdrop-blur-sm border-t border-[#E0DDD5]">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#526163]">
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
+          <BrandLogo size="sm" variant="dark" />
           <span aria-hidden="true">·</span>
           <span>الغربية والدقهلية</span>
           <span aria-hidden="true">·</span>
-          <a href={PHONE_HREF} className="hover:text-[#0B192C] tabular-nums" dir="ltr">
+          <a href={PHONE_HREF} className="hover:text-[#0F2A2E] tabular-nums" dir="ltr">
             {WHATSAPP_DISPLAY}
           </a>
           <span aria-hidden="true">·</span>
           <a
             href={PHONE_SECONDARY_HREF}
-            className="hover:text-[#0B192C] tabular-nums"
+            className="hover:text-[#0F2A2E] tabular-nums"
             dir="ltr"
           >
             {PHONE_SECONDARY_DISPLAY}
@@ -38,52 +37,59 @@ export function Footer({ onNavigate, onOpenRequests }: FooterProps) {
         <nav className="flex flex-wrap items-center justify-center gap-4">
           <button
             type="button"
-            onClick={() => onNavigate('booking')}
-            className="hover:text-[#0B192C] cursor-pointer"
+            onClick={() => onNavigate('home')}
+            className="hover:text-[#0F2A2E] cursor-pointer"
           >
-            تسجيل طلب
+            الرئيسية
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('store')}
+            className="hover:text-[#0F2A2E] cursor-pointer"
+          >
+            معرض التجار
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('booking')}
+            className="hover:text-[#0F2A2E] cursor-pointer"
+          >
+            طلب خدمة
           </button>
           <button
             type="button"
             onClick={() => onNavigate('calculator')}
-            className="hover:text-[#0B192C] cursor-pointer"
+            className="hover:text-[#0F2A2E] cursor-pointer"
           >
             الحاسبة
           </button>
           <button
             type="button"
             onClick={() => onNavigate('track')}
-            className="hover:text-[#0B192C] cursor-pointer"
+            className="hover:text-[#0F2A2E] cursor-pointer"
           >
             متابعة الطلب
           </button>
           <button
             type="button"
-            onClick={() => onNavigate('technician_portal')}
-            className="hover:text-[#0B192C] cursor-pointer"
+            onClick={() => onNavigate('register')}
+            className="hover:text-[#0F2A2E] cursor-pointer"
           >
-            بوابة الفني
+            تسجيل جديد
           </button>
           <button
             type="button"
-            onClick={() => onNavigate('technician_register')}
-            className="hover:text-[#0B192C] cursor-pointer"
+            onClick={() => onNavigate('login')}
+            className="hover:text-[#0F2A2E] cursor-pointer"
           >
-            تسجيل فني
+            دخول
           </button>
           <button
             type="button"
             onClick={onOpenRequests}
-            className="hover:text-[#0B192C] cursor-pointer"
+            className="hover:text-[#0F2A2E] cursor-pointer"
           >
             طلباتي
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('admin')}
-            className="hover:text-[#0B192C] cursor-pointer"
-          >
-            الإدارة
           </button>
         </nav>
       </div>

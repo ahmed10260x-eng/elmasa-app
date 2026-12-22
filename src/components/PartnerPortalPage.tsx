@@ -1,0 +1,1213 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { User, onAuthStateChanged, signOut } from 'firebase/auth';
+import {
+  CheckCircle2,
+  FileText,
+  Loader2,
+  LogOut,
+  MessageCircle,
+  Package,
+  Pencil,
+  Phone,
+  Plus,
+  RefreshCw,
+  ShoppingBag,
+  Star,
+  Store,
+  Trash2,
+} from 'lucide-react';
+import { auth } from '../firebase';
+import {
+  MerchantProduct,
+  MerchantReview,
+  Partner,
+  PARTNER_SALE_STATUS_LABELS,
+  PartnerSale,
+  PartnerSaleStatus,
+  PRODUCT_CATEGORIES,
+  PRODUCT_UNITS,
+  ProductCategory,
+  REGISTRATION_STATUS_LABELS,
+  STORE_ORDER_STATUS_LABELS,
+  StoreOrder,
+  StoreOrderStatus,
+  WHATSAPP_DISPLAY,
+} from '../data/services';
+import {
+  buildStoreOrderCustomerWhatsAppUrl,
+  buildWhatsAppDirectUrl,
+  confirmStoreOrderAndRecordSale,
+  createMerchantProduct,
+  createPartnerSale,
+  deleteMerchantProduct,
+  fetchPartnerProfileByAuthUid,
+  fetchProductsByPartner,
+  fetchPublicMerchantReviews,
+  fetchSalesForPartner,
+  fetchStoreOrdersForPartner,
+  updateMerchantProduct,
+  updateStoreOrderStatus,
+} from '../services/requestsApi';
+import { PartnerContractModal } from './PartnerContractModal';
+
+interface PartnerPortalPageProps {
+  onOpenLogin: () => void;
+  onRegisterPartner: () => void;
+}
+
+type PartnerTab = 'products' | 'orders' | 'sales' | 'reviews';
+
+function getTodayIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function PartnerPortalPage({
+  onOpenLogin,
+  onRegisterPartner,
+}: PartnerPortalPageProps) {
+  const [user, setUser] = useState<User | null>(auth.currentUser);
+  const [authReady, setAuthReady] = useState(false);
+
+  const [partner, setPartner] = useState<Partner | null>(null);
+  const [products, setProducts] = useState<MerchantProduct[]>([]);
+  const [storeOrders, setStoreOrders] = useState<StoreOrder[]>([]);
+  const [sales, setSales] = useState<PartnerSale[]>([]);
+  const [reviews, setReviews] = useState<MerchantReview[]>([]);
+  const [activeTab, setActiveTab] = useState<PartnerTab>('products');
+
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [showAgreement, setShowAgreement] = useState(false);
+
+  // Product form
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [prodTitle, setProdTitle] = useState('');
+  const [prodCategory, setProdCategory] = useState<ProductCategory>(PRODUCT_CATEGORIES[0]);
+  const [prodUnit, setProdUnit] = useState<string>(PRODUCT_UNITS[0]);
+  const [prodPrice, setProdPrice] = useState('');
+  const [prodDesc, setProdDesc] = useState('');
+  const [prodAvailable, setProdAvailable] = useState(true);
+  const [prodBusy, setProdBusy] = useState(false);
+  const [prodError, setProdError] = useState<string | null>(null);
+  const [confirmDeleteProdId, setConfirmDeleteProdId] = useState<string | null>(null);
+
+  // Order actions
+  const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+
+  // New sale form
+  const [customerName, setCustomerName] = useState('');
+  const [invoiceRef, setInvoiceRef] = useState('');
+  const [saleDate, setSaleDate] = useState(getTodayIso());
+  const [saleAmount, setSaleAmount] = useState('');
+  const [description, setDescription] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [formSuccess, setFormSuccess] = useState<PartnerSale | null>(null);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      setAuthReady(true);
+    });
+    return unsub;
+  }, []);
+
+  const loadData = useCallback(async (uid: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const profile = await fetchPartnerProfileByAuthUid(uid);
+      setPartner(profile);
+      if (
+        profile &&
+        profile.registrationStatus === 'approved' &&
+        profile.accountActive !== false
+      ) {
+        const [salesList, prodList, ordersList, allReviews] = await Promise.all([
+          fetchSalesForPartner(uid),
+          fetchProductsByPartner(uid),
+          fetchStoreOrdersForPartner(uid),
+          fetchPublicMerchantReviews(),
+        ]);
+        setSales(salesList);
+        setProducts(prodList);
+        setStoreOrders(ordersList);
+        setReviews(allReviews.filter((r) => r.partnerId === profile.id));
+      } else {
+        setSales([]);
+        setProducts([]);
+        setStoreOrders([]);
+        setReviews([]);
+      }
+    } catch {
+      setError('تعذر تحميل بيانات المعرض حالياً. حاول مرة أخرى.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (authReady && user) {
+      void loadData(user.uid);
+    } else if (authReady && !user) {
+      setPartner(null);
+      setSales([]);
+      setProducts([]);
+      setStoreOrders([]);
+      setReviews([]);
+    }
+  }, [authReady, user, loadData]);
+
+  const parsedAmount = Math.max(0, Number(saleAmount) || 0);
+  const previewShare = partner
+    ? Math.round(((parsedAmount * partner.commissionRate) / 100) * 100) / 100
+    : 0;
+
+  const avgRating = useMemo(() => {
+    if (reviews.length === 0) return 0;
+    const sum = reviews.reduce((acc, r) => acc + r.score, 0);
+    return Math.round((sum / reviews.length) * 10) / 10;
+  }, [reviews]);
+
+  const newOrdersCount = useMemo(
+    () => storeOrders.filter((o) => o.status === 'new').length,
+    [storeOrders]
+  );
+
+  const summary = useMemo(() => {
+    let totalRecordedSales = 0;
+    let approvedCommission = 0;
+    let paidCommission = 0;
+    let pendingCount = 0;
+
+    for (const sale of sales) {
+      if (sale.status === 'pending_approval') pendingCount += 1;
+      if (sale.status !== 'rejected') totalRecordedSales += sale.saleAmount;
+      if (sale.status === 'approved' || sale.status === 'paid') {
+        approvedCommission += sale.companyShare;
+      }
+      if (sale.status === 'paid') paidCommission += sale.companyShare;
+    }
+
+    return {
+      totalRecordedSales,
+      approvedCommission,
+      paidCommission,
+      remaining: Math.max(0, Math.round((approvedCommission - paidCommission) * 100) / 100),
+      pendingCount,
+    };
+  }, [sales]);
+
+  const resetProductForm = () => {
+    setEditingProductId(null);
+    setProdTitle('');
+    setProdCategory(PRODUCT_CATEGORIES[0]);
+    setProdUnit(PRODUCT_UNITS[0]);
+    setProdPrice('');
+    setProdDesc('');
+    setProdAvailable(true);
+    setProdError(null);
+  };
+
+  const handleEditProduct = (product: MerchantProduct) => {
+    setEditingProductId(product.id);
+    setProdTitle(product.title);
+    setProdCategory(product.category);
+    setProdUnit(product.unit);
+    setProdPrice(String(product.price));
+    setProdDesc(product.description);
+    setProdAvailable(product.available);
+    setProdError(null);
+  };
+
+  const handleSaveProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!partner) return;
+    setProdError(null);
+    const priceNum = Number(prodPrice) || 0;
+    if (prodTitle.trim().length < 2) {
+      setProdError('أدخل اسم الصنف.');
+      return;
+    }
+    if (priceNum <= 0) {
+      setProdError('أدخل سعر بيع صحيح أكبر من صفر.');
+      return;
+    }
+
+    setProdBusy(true);
+    try {
+      if (editingProductId) {
+        await updateMerchantProduct(editingProductId, {
+          category: prodCategory,
+          title: prodTitle,
+          description: prodDesc,
+          unit: prodUnit,
+          price: priceNum,
+          available: prodAvailable,
+        });
+        setProducts((prev) =>
+          prev.map((p) =>
+            p.id === editingProductId
+              ? {
+                  ...p,
+                  category: prodCategory,
+                  title: prodTitle.trim(),
+                  description: prodDesc.trim(),
+                  unit: prodUnit,
+                  price: Math.round(priceNum),
+                  available: prodAvailable,
+                  updatedAt: new Date().toISOString(),
+                }
+              : p
+          )
+        );
+      } else {
+        const created = await createMerchantProduct({
+          partner,
+          category: prodCategory,
+          title: prodTitle,
+          description: prodDesc,
+          unit: prodUnit,
+          price: priceNum,
+          available: prodAvailable,
+        });
+        setProducts((prev) => [created, ...prev]);
+      }
+      resetProductForm();
+    } catch {
+      setProdError('تعذر حفظ الصنف. تأكد من أن حساب المعرض معتمد ومفعّل.');
+    } finally {
+      setProdBusy(false);
+    }
+  };
+
+  const handleDeleteProduct = async (productId: string) => {
+    setProdBusy(true);
+    try {
+      await deleteMerchantProduct(productId);
+      setProducts((prev) => prev.filter((p) => p.id !== productId));
+      setConfirmDeleteProdId(null);
+      if (editingProductId === productId) resetProductForm();
+    } catch {
+      setError('تعذر حذف الصنف.');
+    } finally {
+      setProdBusy(false);
+    }
+  };
+
+  const handleToggleProductAvailable = async (product: MerchantProduct) => {
+    setProdBusy(true);
+    try {
+      const next = !product.available;
+      await updateMerchantProduct(product.id, {
+        category: product.category,
+        title: product.title,
+        description: product.description,
+        unit: product.unit,
+        price: product.price,
+        available: next,
+      });
+      setProducts((prev) =>
+        prev.map((p) => (p.id === product.id ? { ...p, available: next } : p))
+      );
+    } catch {
+      setError('تعذر تحديث حالة توفر الصنف.');
+    } finally {
+      setProdBusy(false);
+    }
+  };
+
+  const handleOrderStatus = async (order: StoreOrder, status: StoreOrderStatus) => {
+    setBusyOrderId(order.id);
+    setError(null);
+    try {
+      await updateStoreOrderStatus(order, status);
+      setStoreOrders((prev) =>
+        prev.map((o) => (o.id === order.id ? { ...o, status } : o))
+      );
+    } catch {
+      setError('تعذر تحديث حالة الطلب.');
+    } finally {
+      setBusyOrderId(null);
+    }
+  };
+
+  const handleConfirmAndRecordSale = async (order: StoreOrder) => {
+    if (!partner || order.saleRecorded) return;
+    setBusyOrderId(order.id);
+    setError(null);
+    try {
+      const createdSale = await confirmStoreOrderAndRecordSale(order, partner);
+      setSales((prev) => [createdSale, ...prev]);
+      setStoreOrders((prev) =>
+        prev.map((o) =>
+          o.id === order.id ? { ...o, status: 'confirmed', saleRecorded: true } : o
+        )
+      );
+    } catch {
+      setError('تعذر تأكيد البيع وتسجيل العمولة.');
+    } finally {
+      setBusyOrderId(null);
+    }
+  };
+
+  const handleCreateSale = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!partner) return;
+    setFormError(null);
+    setFormSuccess(null);
+
+    if (customerName.trim().length < 2) {
+      setFormError('اكتب اسم العميل أو جهة الشراء.');
+      return;
+    }
+    if (parsedAmount <= 0) {
+      setFormError('أدخل قيمة مبيعات صحيحة أكبر من صفر.');
+      return;
+    }
+    if (description.trim().length < 3) {
+      setFormError('اكتب وصفاً مختصراً للمبيعات أو الأصناف.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const created = await createPartnerSale({
+        partner,
+        customerName: customerName.trim(),
+        invoiceRef: invoiceRef.trim(),
+        description: description.trim(),
+        saleDate,
+        saleAmount: parsedAmount,
+      });
+      setSales((prev) => [created, ...prev]);
+      setFormSuccess(created);
+      setCustomerName('');
+      setInvoiceRef('');
+      setSaleAmount('');
+      setDescription('');
+      setSaleDate(getTodayIso());
+    } catch {
+      setFormError('تعذر تسجيل عملية البيع. تأكد من أن حساب المعرض معتمد ومفعّل.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const saleStatusColor = (status: PartnerSaleStatus) => {
+    if (status === 'paid') return 'text-[#047857]';
+    if (status === 'approved') return 'text-[#0F766E]';
+    if (status === 'rejected') return 'text-[#B91C1C]';
+    return 'text-[#B45309]';
+  };
+
+  const handleSignOut = async () => {
+    await signOut(auth);
+    setPartner(null);
+    setSales([]);
+    setProducts([]);
+    setStoreOrders([]);
+    setReviews([]);
+  };
+
+  return (
+    <main className="flex-1 py-8 sm:py-10 px-4 sm:px-6">
+      <div className="max-w-5xl mx-auto space-y-6">
+        <div className="bg-white border border-[#E5E0D5] rounded-2xl p-5 sm:p-8 shadow-xs">
+          {!authReady || loading ? (
+            <div className="flex items-center justify-center py-16 gap-2 text-sm text-[#5B6B6D]">
+              <Loader2 className="w-5 h-5 animate-spin text-[#0F766E]" />
+              <span>جاري تحميل بوابة المعرض...</span>
+            </div>
+          ) : !user ? (
+            <div className="max-w-md mx-auto text-center py-10 space-y-4">
+              <Store className="w-10 h-10 text-[#0F766E] mx-auto" aria-hidden="true" />
+              <h1 className="text-2xl font-extrabold text-[#0F2A2E]">
+                بوابة الشركاء والتجار
+              </h1>
+              <p className="text-sm text-[#5B6B6D]">
+                سجّل الدخول من شاشة الدخول الموحّدة لإدارة معرضك وأصنافك وطلبات العملاء
+                ونسبة التطبيق.
+              </p>
+              <div className="flex flex-wrap justify-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={onOpenLogin}
+                  className="px-6 py-2.5 text-sm font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-xl cursor-pointer"
+                >
+                  تسجيل الدخول
+                </button>
+                <button
+                  type="button"
+                  onClick={onRegisterPartner}
+                  className="px-6 py-2.5 text-sm font-semibold text-[#0F2A2E] border border-[#E5E0D5] hover:bg-[#F4F2EC] rounded-xl cursor-pointer"
+                >
+                  تسجيل معرض جديد
+                </button>
+              </div>
+            </div>
+          ) : !partner ? (
+            <div className="max-w-md mx-auto text-center py-10 space-y-4">
+              <h1 className="text-xl font-bold text-[#0F2A2E]">
+                هذا الحساب غير مرتبط بمعرض أو تاجر سباكة
+              </h1>
+              <p className="text-sm text-[#5B6B6D]">
+                إذا كنت صاحب معرض أو محل سباكة، أرسل طلب شراكة جديد أو راسل الإدارة.
+              </p>
+              <div className="flex flex-wrap justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={onRegisterPartner}
+                  className="px-5 py-2.5 text-sm font-semibold text-white bg-[#0F766E] rounded-xl cursor-pointer"
+                >
+                  تسجيل معرض جديد
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  className="px-5 py-2.5 text-sm font-medium text-[#0F2A2E] border border-[#E5E0D5] rounded-xl cursor-pointer"
+                >
+                  تسجيل خروج
+                </button>
+              </div>
+            </div>
+          ) : partner.registrationStatus !== 'approved' ||
+            partner.accountActive === false ? (
+            <div className="max-w-lg mx-auto text-center py-10 space-y-4">
+              <Store className="w-10 h-10 text-[#B45309] mx-auto" aria-hidden="true" />
+              <h1 className="text-2xl font-extrabold text-[#0F2A2E]">
+                {partner.shopName}
+              </h1>
+              <p className="text-sm font-semibold text-[#B45309]">
+                {partner.accountActive === false
+                  ? 'الحساب موقوف مؤقتاً من الإدارة'
+                  : `حالة طلب الشراكة: ${REGISTRATION_STATUS_LABELS[partner.registrationStatus]}`}
+              </p>
+              <p className="text-sm text-[#5B6B6D] leading-relaxed">
+                بمجرد اعتماد إدارة شركة الماسة للطلب يمكنك عرض أصنافك وأسعارها واستقبال
+                طلبات العملاء مباشرة.
+              </p>
+              <div className="flex flex-wrap justify-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAgreement(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#0F766E] bg-[#0F766E]/8 border border-[#0F766E]/25 rounded-xl cursor-pointer"
+                >
+                  <FileText className="w-4 h-4" />
+                  <span>عرض اتفاقية الشراكة</span>
+                </button>
+                <a
+                  href={buildWhatsAppDirectUrl(
+                    `مرحباً إدارة الماسة، أستفسر عن تفعيل حساب المعرض الشريك: ${partner.shopName} (@${partner.username ?? ''}).`
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white bg-[#15803D] rounded-xl"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>تواصل مع الإدارة ({WHATSAPP_DISPLAY})</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  className="px-4 py-2.5 text-xs sm:text-sm font-medium text-[#5B6B6D] border border-[#E5E0D5] rounded-xl cursor-pointer"
+                >
+                  تسجيل خروج
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {/* Header */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E5E0D5]">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#5B6B6D]">
+                    <span className="font-semibold text-[#0F766E]">معرض شريك معتمد</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{partner.governorate}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-semibold text-[#B45309]">
+                      عمولة التطبيق الداخلية: {partner.commissionRate}% (لا تظهر للعميل)
+                    </span>
+                  </div>
+                  <h1 className="text-2xl font-extrabold text-[#0F2A2E]">
+                    {partner.shopName}
+                  </h1>
+                  <p className="text-xs sm:text-sm text-[#5B6B6D] flex flex-wrap items-center gap-2">
+                    <span>
+                      أ/ {partner.ownerName}{' '}
+                      {partner.username ? (
+                        <span dir="ltr" className="text-[#0F766E]">
+                          (@{partner.username})
+                        </span>
+                      ) : null}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1 text-[#B45309] font-bold">
+                      <Star className="w-3.5 h-3.5 fill-[#B45309]" />
+                      <span className="tabular-nums">
+                        {reviews.length > 0 ? `${avgRating} (${reviews.length} تقييم)` : 'لا تقييمات بعد'}
+                      </span>
+                    </span>
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAgreement(true)}
+                    className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F766E] bg-[#0F766E]/8 border border-[#0F766E]/25 rounded-lg cursor-pointer"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>الاتفاقية</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => user && void loadData(user.uid)}
+                    aria-label="تحديث البيانات"
+                    className="h-9 px-3 inline-flex items-center justify-center rounded-lg border border-[#E5E0D5] text-[#0F2A2E] hover:bg-[#F4F2EC] cursor-pointer"
+                  >
+                    <RefreshCw className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleSignOut()}
+                    className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#5B6B6D] border border-[#E5E0D5] hover:bg-[#F4F2EC] rounded-lg cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>خروج</span>
+                  </button>
+                </div>
+              </div>
+
+              {error && (
+                <p role="alert" className="text-xs text-[#B91C1C] font-semibold">
+                  {error}
+                </p>
+              )}
+
+              {/* KPIs */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5E0D5]">
+                  <div className="text-xs text-[#5B6B6D]">الأصناف المعروضة</div>
+                  <div className="text-xl font-extrabold text-[#0F2A2E] tabular-nums mt-0.5">
+                    {products.length}
+                  </div>
+                </div>
+                <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5E0D5]">
+                  <div className="text-xs text-[#5B6B6D]">إجمالي المبيعات</div>
+                  <div className="text-xl font-extrabold text-[#0F2A2E] tabular-nums mt-0.5">
+                    {summary.totalRecordedSales.toLocaleString('ar-EG')} ج.م
+                  </div>
+                </div>
+                <div className="p-3.5 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0]">
+                  <div className="text-xs text-[#065F46]">المسدد للشركة</div>
+                  <div className="text-xl font-extrabold text-[#047857] tabular-nums mt-0.5">
+                    {summary.paidCommission.toLocaleString('ar-EG')} ج.م
+                  </div>
+                </div>
+                <div className="p-3.5 rounded-xl bg-[#FFFBEB] border border-[#FDE68A]">
+                  <div className="text-xs text-[#92400E]">المتبقي للسداد</div>
+                  <div className="text-xl font-extrabold text-[#B45309] tabular-nums mt-0.5">
+                    {summary.remaining.toLocaleString('ar-EG')} ج.م
+                  </div>
+                </div>
+              </div>
+
+              {/* Navigation Tabs */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-[#E5E0D5]">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('products')}
+                  className={`px-4 py-2 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+                    activeTab === 'products'
+                      ? 'border-[#0F766E] text-[#0F766E] bg-[#0F766E]/5'
+                      : 'border-transparent text-[#5B6B6D] hover:text-[#0F2A2E]'
+                  }`}
+                >
+                  <Package className="w-4 h-4" />
+                  الأصناف والأسعار ({products.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('orders')}
+                  className={`px-4 py-2 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+                    activeTab === 'orders'
+                      ? 'border-[#0F766E] text-[#0F766E] bg-[#0F766E]/5'
+                      : 'border-transparent text-[#5B6B6D] hover:text-[#0F2A2E]'
+                  }`}
+                >
+                  <ShoppingBag className="w-4 h-4" />
+                  طلبات العملاء ({storeOrders.length}
+                  {newOrdersCount > 0 ? ` · ${newOrdersCount} جديد` : ''})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('sales')}
+                  className={`px-4 py-2 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+                    activeTab === 'sales'
+                      ? 'border-[#0F766E] text-[#0F766E] bg-[#0F766E]/5'
+                      : 'border-transparent text-[#5B6B6D] hover:text-[#0F2A2E]'
+                  }`}
+                >
+                  <FileText className="w-4 h-4" />
+                  المبيعات والنسب ({sales.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('reviews')}
+                  className={`px-4 py-2 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+                    activeTab === 'reviews'
+                      ? 'border-[#0F766E] text-[#0F766E] bg-[#0F766E]/5'
+                      : 'border-transparent text-[#5B6B6D] hover:text-[#0F2A2E]'
+                  }`}
+                >
+                  <Star className="w-4 h-4" />
+                  تقييمات المتجر ({reviews.length})
+                </button>
+              </div>
+
+              {/* TAB 1: PRODUCTS */}
+              {activeTab === 'products' && (
+                <div className="space-y-5">
+                  <form
+                    onSubmit={(e) => void handleSaveProduct(e)}
+                    className="p-5 rounded-2xl bg-[#FAF9F6] border border-[#E5E0D5] space-y-3.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="text-base font-extrabold text-[#0F2A2E] inline-flex items-center gap-1.5">
+                        <Plus className="w-4 h-4 text-[#0F766E]" />
+                        {editingProductId ? 'تعديل صنف بالمعرض' : 'إضافة صنف جديد للبيع'}
+                      </h2>
+                      <span className="text-xs text-[#5B6B6D]">
+                        يظهر للعملاء بالسعر المحدد فقط دون إظهار نسبة التطبيق ({partner.commissionRate}%)
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      <input
+                        type="text"
+                        required
+                        value={prodTitle}
+                        onChange={(e) => setProdTitle(e.target.value)}
+                        placeholder="اسم الصنف (مثال: خلاط دش ألماني)"
+                        className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm"
+                      />
+                      <select
+                        value={prodCategory}
+                        onChange={(e) => setProdCategory(e.target.value as ProductCategory)}
+                        className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm"
+                      >
+                        {PRODUCT_CATEGORIES.map((cat) => (
+                          <option key={cat} value={cat}>
+                            {cat}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={prodUnit}
+                        onChange={(e) => setProdUnit(e.target.value)}
+                        className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm"
+                      >
+                        {PRODUCT_UNITS.map((u) => (
+                          <option key={u} value={u}>
+                            {u}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="number"
+                        required
+                        min={1}
+                        value={prodPrice}
+                        onChange={(e) => setProdPrice(e.target.value)}
+                        placeholder="سعر البيع (ج.م)"
+                        className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm tabular-nums"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-center">
+                      <input
+                        type="text"
+                        value={prodDesc}
+                        onChange={(e) => setProdDesc(e.target.value)}
+                        placeholder="وصف مختصر / الماركة / الضمان (اختياري)"
+                        className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm"
+                      />
+                      <label className="inline-flex items-center gap-2 text-xs font-bold text-[#0F2A2E] cursor-pointer whitespace-nowrap">
+                        <input
+                          type="checkbox"
+                          checked={prodAvailable}
+                          onChange={(e) => setProdAvailable(e.target.checked)}
+                          className="accent-[#0F766E] w-4 h-4"
+                        />
+                        متاح حالياً للبيع
+                      </label>
+                    </div>
+
+                    {prodPrice && Number(prodPrice) > 0 && (
+                      <div className="text-xs text-[#5B6B6D] bg-white border border-[#E5E0D5] rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          السعر المعروض للعميل:{' '}
+                          <strong className="text-[#0F2A2E] tabular-nums">
+                            {Number(prodPrice).toLocaleString('ar-EG')} ج.م
+                          </strong>
+                        </span>
+                        <span className="text-[#B45309] font-semibold tabular-nums">
+                          حصة التطبيق ({partner.commissionRate}%):{' '}
+                          {Math.round(((Number(prodPrice) * partner.commissionRate) / 100) * 100) / 100}{' '}
+                          ج.م · صافي المعرض:{' '}
+                          {Math.round(
+                            (Number(prodPrice) - (Number(prodPrice) * partner.commissionRate) / 100) * 100
+                          ) / 100}{' '}
+                          ج.م
+                        </span>
+                      </div>
+                    )}
+
+                    {prodError && (
+                      <p role="alert" className="text-xs text-[#B91C1C] font-semibold">
+                        {prodError}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {editingProductId && (
+                        <button
+                          type="button"
+                          onClick={resetProductForm}
+                          className="h-10 px-4 text-xs font-bold text-[#5B6B6D] border border-[#E5E0D5] rounded-xl cursor-pointer"
+                        >
+                          إلغاء التعديل
+                        </button>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={prodBusy}
+                        className="h-10 px-5 inline-flex items-center gap-2 text-sm font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-xl cursor-pointer disabled:opacity-60"
+                      >
+                        {prodBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+                        <span>{editingProductId ? 'حفظ التعديلات' : 'إضافة الصنف للمعرض'}</span>
+                      </button>
+                    </div>
+                  </form>
+
+                  {products.length === 0 ? (
+                    <div className="text-center py-10 text-sm text-[#5B6B6D] border border-dashed border-[#E5E0D5] rounded-xl">
+                      لم تضف أي أصناف بعد. أضف أصنافك وأسعارها لتظهر في صفحة معرض التجار.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {products.map((p) => {
+                        const fee = Math.round(((p.price * partner.commissionRate) / 100) * 100) / 100;
+                        return (
+                          <div
+                            key={p.id}
+                            className="border border-[#E5E0D5] rounded-xl p-4 bg-white flex flex-col justify-between gap-3"
+                          >
+                            <div>
+                              <div className="flex items-center justify-between gap-2 mb-1">
+                                <span className="text-[11px] font-bold text-[#0F766E] bg-[#0F766E]/8 px-2 py-0.5 rounded-md">
+                                  {p.category}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleToggleProductAvailable(p)}
+                                  className={`text-[11px] font-bold px-2 py-0.5 rounded-md cursor-pointer ${
+                                    p.available
+                                      ? 'bg-[#ECFDF5] text-[#047857]'
+                                      : 'bg-[#F4F2EC] text-[#5B6B6D]'
+                                  }`}
+                                >
+                                  {p.available ? 'متاح' : 'غير متاح'}
+                                </button>
+                              </div>
+                              <h3 className="text-sm font-extrabold text-[#0F2A2E]">{p.title}</h3>
+                              {p.description && (
+                                <p className="text-xs text-[#5B6B6D] mt-1">{p.description}</p>
+                              )}
+                            </div>
+
+                            <div className="pt-3 border-t border-[#F4F2EC] flex flex-wrap items-center justify-between gap-2">
+                              <div className="tabular-nums">
+                                <span className="text-base font-extrabold text-[#0F2A2E]">
+                                  {p.price.toLocaleString('ar-EG')} ج.م
+                                </span>
+                                <span className="text-[11px] text-[#5B6B6D] mr-1">/{p.unit}</span>
+                                <div className="text-[11px] text-[#B45309]">
+                                  عمولة التطبيق ({partner.commissionRate}%): {fee} ج.م
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleEditProduct(p)}
+                                  className="h-8 px-2.5 inline-flex items-center gap-1 text-xs font-semibold text-[#0F766E] border border-[#0F766E]/25 rounded-lg cursor-pointer"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                  تعديل
+                                </button>
+                                {confirmDeleteProdId === p.id ? (
+                                  <button
+                                    type="button"
+                                    disabled={prodBusy}
+                                    onClick={() => void handleDeleteProduct(p.id)}
+                                    className="h-8 px-2.5 text-xs font-bold text-white bg-[#B91C1C] rounded-lg cursor-pointer"
+                                  >
+                                    تأكيد الحذف
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteProdId(p.id)}
+                                    aria-label={`حذف ${p.title}`}
+                                    className="h-8 px-2 inline-flex items-center justify-center text-[#B91C1C] border border-red-200 rounded-lg cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 2: INCOMING STORE ORDERS */}
+              {activeTab === 'orders' && (
+                <div className="space-y-3">
+                  {storeOrders.length === 0 ? (
+                    <div className="text-center py-10 text-sm text-[#5B6B6D] border border-dashed border-[#E5E0D5] rounded-xl">
+                      لا توجد طلبات شراء من العملاء حالياً.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-[#E5E0D5] border border-[#E5E0D5] rounded-xl px-4 bg-white">
+                      {storeOrders.map((order) => {
+                        const isBusy = busyOrderId === order.id;
+                        const fee =
+                          Math.round(((order.totalAmount * partner.commissionRate) / 100) * 100) /
+                          100;
+                        return (
+                          <div
+                            key={order.id}
+                            className="py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                          >
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-2 text-xs text-[#5B6B6D]">
+                                <span dir="ltr" className="font-bold text-[#0F766E] tabular-nums">
+                                  {order.referenceCode}
+                                </span>
+                                <span>·</span>
+                                <span className="font-bold text-[#0F2A2E]">
+                                  {STORE_ORDER_STATUS_LABELS[order.status]}
+                                </span>
+                                {order.saleRecorded && (
+                                  <>
+                                    <span>·</span>
+                                    <span className="text-[#047857] font-bold">
+                                      تم تسجيل عمولة التطبيق ({partner.commissionRate}%)
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                              <div className="text-sm sm:text-base font-extrabold text-[#0F2A2E]">
+                                {order.productTitle} × {order.quantity} {order.unit}
+                              </div>
+                              <div className="text-xs text-[#5B6B6D]">
+                                العميل: <strong className="text-[#0F2A2E]">{order.customerName}</strong> ·{' '}
+                                {order.area} · {order.address}
+                              </div>
+                              {order.notes && (
+                                <p className="text-xs text-[#5B6B6D]">ملاحظات: {order.notes}</p>
+                              )}
+                              <div className="text-xs font-bold tabular-nums text-[#0F2A2E]">
+                                الإجمالي: {order.totalAmount.toLocaleString('ar-EG')} ج.م ·{' '}
+                                <span className="text-[#B45309]">
+                                  حصة التطبيق ({partner.commissionRate}%):{' '}
+                                  {fee.toLocaleString('ar-EG')} ج.م
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              {!order.saleRecorded && order.status !== 'cancelled' && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleConfirmAndRecordSale(order)}
+                                  className="h-9 px-3 text-xs font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-lg cursor-pointer disabled:opacity-50"
+                                >
+                                  تأكيد البيع وتسجيل العمولة ({partner.commissionRate}%)
+                                </button>
+                              )}
+
+                              {order.status !== 'cancelled' && (
+                                <select
+                                  value={order.status}
+                                  disabled={isBusy}
+                                  onChange={(e) =>
+                                    void handleOrderStatus(
+                                      order,
+                                      e.target.value as StoreOrderStatus
+                                    )
+                                  }
+                                  className="h-9 px-2.5 bg-white border border-[#E5E0D5] rounded-lg text-xs font-medium cursor-pointer"
+                                >
+                                  <option value="new">طلب جديد</option>
+                                  <option value="confirmed">تم التأكيد والتجهيز</option>
+                                  <option value="delivered">تم التسليم</option>
+                                  <option value="cancelled">ملغي</option>
+                                </select>
+                              )}
+
+                              <a
+                                href={buildStoreOrderCustomerWhatsAppUrl(order)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="h-9 px-3 inline-flex items-center gap-1 text-xs font-semibold text-white bg-[#15803D] rounded-lg"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5" />
+                                واتساب
+                              </a>
+                              <a
+                                href={`tel:${order.phone}`}
+                                className="h-9 px-2.5 inline-flex items-center gap-1 text-xs font-medium text-[#0F2A2E] border border-[#E5E0D5] rounded-lg"
+                              >
+                                <Phone className="w-3.5 h-3.5" />
+                                اتصال
+                              </a>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 3: SALES & COMMISSIONS */}
+              {activeTab === 'sales' && (
+                <div className="space-y-6">
+                  <form
+                    onSubmit={(e) => void handleCreateSale(e)}
+                    noValidate
+                    className="p-5 rounded-2xl bg-[#FAF9F6] border border-[#E5E0D5] space-y-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="text-base font-bold text-[#0F2A2E] inline-flex items-center gap-2">
+                        <Plus className="w-4 h-4 text-[#0F766E]" aria-hidden="true" />
+                        <span>تسجيل عملية بيع / فاتورة يدوية</span>
+                      </h2>
+                      <span className="text-xs text-[#5B6B6D]">
+                        تُرسل للإدارة للموافقة واعتماد النسبة ({partner.commissionRate}%)
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      <input
+                        type="text"
+                        value={customerName}
+                        onChange={(e) => setCustomerName(e.target.value)}
+                        placeholder="اسم العميل"
+                        className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm"
+                      />
+                      <input
+                        type="text"
+                        value={invoiceRef}
+                        onChange={(e) => setInvoiceRef(e.target.value)}
+                        placeholder="رقم الفاتورة (اختياري)"
+                        className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm"
+                      />
+                      <input
+                        type="date"
+                        value={saleDate}
+                        onChange={(e) => setSaleDate(e.target.value)}
+                        className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm tabular-nums"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        value={saleAmount}
+                        onChange={(e) => setSaleAmount(e.target.value)}
+                        placeholder="قيمة البيع (ج.م)"
+                        className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm tabular-nums"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
+                      <input
+                        type="text"
+                        value={description}
+                        onChange={(e) => setDescription(e.target.value)}
+                        placeholder="تفاصيل الأصناف المباعة"
+                        className="sm:col-span-2 h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm"
+                      />
+                      <div className="text-xs sm:text-sm font-semibold text-[#0F766E] bg-[#0F766E]/8 border border-[#0F766E]/25 rounded-lg px-3 py-2 text-center tabular-nums">
+                        عمولة الشركة: {previewShare.toLocaleString('ar-EG')} ج.م
+                      </div>
+                    </div>
+
+                    {formError && (
+                      <p role="alert" className="text-xs text-[#B91C1C]">
+                        {formError}
+                      </p>
+                    )}
+
+                    {formSuccess && (
+                      <div className="p-3 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] flex flex-wrap items-center justify-between gap-2 text-xs text-[#065F46]">
+                        <span className="inline-flex items-center gap-1.5 font-semibold">
+                          <CheckCircle2 className="w-4 h-4" />
+                          تم تسجيل العملية ({formSuccess.referenceCode}) وإرسالها لموافقة
+                          الإدارة.
+                        </span>
+                        <a
+                          href={buildWhatsAppDirectUrl(
+                            `إدارة الماسة، تم تسجيل عملية بيع جديدة من معرض ${partner.shopName}\nالرقم المرجعي: ${formSuccess.referenceCode}\nالعميل: ${formSuccess.customerName}\nالقيمة: ${formSuccess.saleAmount} ج.م\nعمولة الشركة (${formSuccess.commissionRate}%): ${formSuccess.companyShare} ج.م`
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-bold text-[#15803D] hover:underline"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>إخطار الإدارة واتساب</span>
+                        </a>
+                      </div>
+                    )}
+
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={submitting}
+                        className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-xl cursor-pointer disabled:opacity-60"
+                      >
+                        {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                        <span>إرسال العملية لموافقة الإدارة</span>
+                      </button>
+                    </div>
+                  </form>
+
+                  {sales.length === 0 ? (
+                    <div className="text-center py-10 text-sm text-[#5B6B6D] border border-dashed border-[#E5E0D5] rounded-xl">
+                      لم يتم تسجيل أي عمليات بيع بعد.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-[#E5E0D5] border border-[#E5E0D5] rounded-xl px-4 bg-white">
+                      {sales.map((sale) => (
+                        <div
+                          key={sale.id}
+                          className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-[#5B6B6D]">
+                              <span
+                                className="font-semibold text-[#0F766E] tabular-nums"
+                                dir="ltr"
+                              >
+                                {sale.referenceCode}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className={`font-semibold ${saleStatusColor(sale.status)}`}>
+                                {PARTNER_SALE_STATUS_LABELS[sale.status]}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className="tabular-nums">{sale.saleDate}</span>
+                            </div>
+                            <div className="text-sm sm:text-base font-bold text-[#0F2A2E]">
+                              {sale.customerName}
+                              {sale.invoiceRef ? ` — فاتورة ${sale.invoiceRef}` : ''}
+                            </div>
+                            <p className="text-xs text-[#5B6B6D]">{sale.description}</p>
+                            {sale.adminNote && (
+                              <p className="text-xs text-[#0F766E] font-medium">
+                                ملاحظة الإدارة: {sale.adminNote}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="text-right sm:text-left shrink-0 space-y-0.5 tabular-nums">
+                            <div className="text-sm sm:text-base font-extrabold text-[#0F2A2E]">
+                              {sale.saleAmount.toLocaleString('ar-EG')} ج.م
+                            </div>
+                            <div className="text-xs font-semibold text-[#0F766E]">
+                              نسبة الشركة ({sale.commissionRate}%):{' '}
+                              {sale.companyShare.toLocaleString('ar-EG')} ج.م
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 4: MERCHANT REVIEWS */}
+              {activeTab === 'reviews' && (
+                <div className="space-y-3">
+                  {reviews.length === 0 ? (
+                    <div className="text-center py-10 text-sm text-[#5B6B6D] border border-dashed border-[#E5E0D5] rounded-xl">
+                      لا توجد تقييمات للمتجر حتى الآن. تظهر التقييمات هنا بعد تأكيد وتنفيذ
+                      طلبات العملاء.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-[#E5E0D5] border border-[#E5E0D5] rounded-xl px-4 bg-white">
+                      {reviews.map((rev) => (
+                        <div key={rev.id} className="py-4 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="text-xs sm:text-sm font-bold text-[#0F2A2E]">
+                              {rev.reviewerName}{' '}
+                              <span dir="ltr" className="text-xs font-normal text-[#5B6B6D] mr-1">
+                                ({rev.referenceCode})
+                              </span>
+                            </div>
+                            <span className="inline-flex items-center gap-0.5 text-[#B45309]">
+                              {[1, 2, 3, 4, 5].map((n) => (
+                                <Star
+                                  key={n}
+                                  className={`w-3.5 h-3.5 ${
+                                    n <= rev.score ? 'fill-[#B45309]' : 'text-[#D6D0C4]'
+                                  }`}
+                                />
+                              ))}
+                            </span>
+                          </div>
+                          {rev.comment && (
+                            <p className="text-xs sm:text-sm text-[#5B6B6D]">{rev.comment}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {partner && (
+        <PartnerContractModal
+          isOpen={showAgreement}
+          party={{
+            shopName: partner.shopName,
+            ownerName: partner.ownerName,
+            phone: partner.phone,
+            address: partner.address,
+            governorate: partner.governorate,
+            commercialReg: partner.commercialReg,
+            commissionRate: partner.commissionRate,
+          }}
+          onClose={() => setShowAgreement(false)}
+        />
+      )}
+    </main>
+  );
+}

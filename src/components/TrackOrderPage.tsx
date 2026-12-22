@@ -1,35 +1,58 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   Loader2,
   MessageCircle,
   Search,
   Star,
+  Store,
+  UserCheck,
 } from 'lucide-react';
 import {
+  OrderBid,
   OrderTrackingInfo,
   RequestStatus,
   STATUS_LABELS,
+  STORE_ORDER_STATUS_LABELS,
+  StoreOrderStatus,
+  StoreOrderTracking,
   WHATSAPP_DISPLAY,
 } from '../data/services';
 import {
+  acceptTechnicianBid,
   buildWhatsAppDirectUrl,
+  fetchBidsForOrder,
   fetchOrderTracking,
+  fetchStoreOrderTracking,
+  submitMerchantReview,
   submitTechnicianReview,
 } from '../services/requestsApi';
 
-const STEPS: { id: RequestStatus; label: string }[] = [
+const SERVICE_STEPS: { id: RequestStatus; label: string }[] = [
   { id: 'pending', label: 'تم استلام الطلب' },
   { id: 'assigned', label: 'تم التوجيه لفني' },
   { id: 'confirmed', label: 'تم تأكيد الموعد' },
   { id: 'completed', label: 'تم التنفيذ' },
 ];
 
-function getStepIndex(status: RequestStatus): number {
+const STORE_STEPS: { id: StoreOrderStatus; label: string }[] = [
+  { id: 'new', label: 'طلب جديد' },
+  { id: 'confirmed', label: 'تم التأكيد والتجهيز' },
+  { id: 'delivered', label: 'تم التسليم' },
+];
+
+function getServiceStepIndex(status: RequestStatus): number {
   if (status === 'pending') return 0;
   if (status === 'assigned') return 1;
   if (status === 'confirmed') return 2;
   if (status === 'completed') return 3;
+  return -1;
+}
+
+function getStoreStepIndex(status: StoreOrderStatus): number {
+  if (status === 'new') return 0;
+  if (status === 'confirmed') return 1;
+  if (status === 'delivered') return 2;
   return -1;
 }
 
@@ -41,37 +64,72 @@ export function TrackOrderPage({ initialCode = '' }: TrackOrderPageProps) {
   const [code, setCode] = useState(initialCode);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [tracking, setTracking] = useState<OrderTrackingInfo | null>(null);
   const [notFound, setNotFound] = useState(false);
 
-  // Rating state
+  // Service order state (MS-)
+  const [tracking, setTracking] = useState<OrderTrackingInfo | null>(null);
+  const [bids, setBids] = useState<OrderBid[]>([]);
+  const [acceptingBidId, setAcceptingBidId] = useState<string | null>(null);
+  const [bidError, setBidError] = useState<string | null>(null);
+  const [bidSuccess, setBidSuccess] = useState<string | null>(null);
+
+  // Store order state (ST-)
+  const [storeTracking, setStoreTracking] = useState<StoreOrderTracking | null>(null);
+
+  // Rating state (shared for technician or merchant)
   const [score, setScore] = useState(5);
   const [comment, setComment] = useState('');
+  const [reviewerName, setReviewerName] = useState('');
   const [ratingBusy, setRatingBusy] = useState(false);
   const [ratingError, setRatingError] = useState<string | null>(null);
   const [ratingDone, setRatingDone] = useState(false);
 
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = code.trim().toUpperCase();
+  const runLookup = async (rawCode: string) => {
+    const clean = rawCode.trim().toUpperCase();
     setError(null);
     setNotFound(false);
     setTracking(null);
+    setStoreTracking(null);
+    setBids([]);
+    setBidError(null);
+    setBidSuccess(null);
     setRatingDone(false);
     setRatingError(null);
+    setComment('');
+    setScore(5);
 
-    if (!/^MS-[0-9]{4}-[0-9]{4}$/.test(clean)) {
-      setError('أدخل رقم الطلب بالصيغة الصحيحة (مثال: MS-2026-1234).');
+    const isServiceCode = /^MS-[0-9]{4}-[0-9]{4}$/.test(clean);
+    const isStoreCode = /^ST-[0-9]{4}-[0-9]{4}$/.test(clean);
+
+    if (!isServiceCode && !isStoreCode) {
+      setError('أدخل رقم الطلب بالصيغة الصحيحة (MS-2026-1234 للخدمات أو ST-2026-1234 للمعرض).');
       return;
     }
 
     setLoading(true);
     try {
-      const result = await fetchOrderTracking(clean);
-      if (!result) {
-        setNotFound(true);
+      if (isServiceCode) {
+        const result = await fetchOrderTracking(clean);
+        if (!result) {
+          setNotFound(true);
+        } else {
+          setTracking(result);
+          if (result.status === 'pending' || result.acceptedBidId) {
+            try {
+              const incomingBids = await fetchBidsForOrder(clean);
+              setBids(incomingBids);
+            } catch {
+              setBids([]);
+            }
+          }
+        }
       } else {
-        setTracking(result);
+        const result = await fetchStoreOrderTracking(clean);
+        if (!result) {
+          setNotFound(true);
+        } else {
+          setStoreTracking(result);
+        }
       }
     } catch {
       setError('تعذر البحث عن الطلب حالياً. حاول مرة أخرى.');
@@ -80,7 +138,59 @@ export function TrackOrderPage({ initialCode = '' }: TrackOrderPageProps) {
     }
   };
 
-  const handleRate = async (e: React.FormEvent) => {
+  useEffect(() => {
+    if (initialCode && initialCode.trim().length >= 8) {
+      setCode(initialCode);
+      void runLookup(initialCode);
+    }
+  }, [initialCode]);
+
+  const handleSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runLookup(code);
+  };
+
+  const handleAcceptBid = async (bid: OrderBid) => {
+    if (!tracking) return;
+    setAcceptingBidId(bid.id);
+    setBidError(null);
+    setBidSuccess(null);
+    try {
+      await acceptTechnicianBid({
+        referenceCode: tracking.referenceCode,
+        bid,
+        allBids: bids,
+      });
+      setTracking((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: 'assigned',
+              assignedTechnicianId: bid.technicianId,
+              assignedTechnicianAuthUid: bid.technicianAuthUid,
+              assignedTechnicianName: bid.technicianName,
+              acceptedBidId: bid.id,
+              agreedPrice: bid.proposedPrice,
+            }
+          : prev
+      );
+      setBids((prev) =>
+        prev.map((b) => ({
+          ...b,
+          status: b.id === bid.id ? 'accepted' : b.status === 'pending' ? 'rejected' : b.status,
+        }))
+      );
+      setBidSuccess(
+        `تم قبول عرض الفني ${bid.technicianName} بسعر ${bid.proposedPrice.toLocaleString('ar-EG')} ج.م.`
+      );
+    } catch {
+      setBidError('تعذر قبول العرض حالياً. يرجى المحاولة مرة أخرى.');
+    } finally {
+      setAcceptingBidId(null);
+    }
+  };
+
+  const handleRateTechnician = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!tracking || !tracking.assignedTechnicianId || !tracking.assignedTechnicianName) {
       return;
@@ -105,30 +215,56 @@ export function TrackOrderPage({ initialCode = '' }: TrackOrderPageProps) {
     }
   };
 
-  const stepIdx = tracking ? getStepIndex(tracking.status) : -1;
+  const handleRateMerchant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!storeTracking) return;
+    setRatingBusy(true);
+    setRatingError(null);
+    try {
+      await submitMerchantReview({
+        referenceCode: storeTracking.referenceCode,
+        partnerId: storeTracking.partnerId,
+        partnerAuthUid: storeTracking.partnerAuthUid,
+        shopName: storeTracking.shopName,
+        reviewerName: reviewerName.trim() || 'عميل',
+        score,
+        comment: comment.trim(),
+      });
+      setRatingDone(true);
+      setStoreTracking((prev) => (prev ? { ...prev, ratingSubmitted: true } : prev));
+    } catch {
+      setRatingError('تعذر حفظ تقييم المعرض حالياً. حاول مرة أخرى.');
+    } finally {
+      setRatingBusy(false);
+    }
+  };
+
+  const stepIdx = tracking ? getServiceStepIndex(tracking.status) : -1;
+  const storeStepIdx = storeTracking ? getStoreStepIndex(storeTracking.status) : -1;
 
   return (
     <main className="flex-1 py-8 sm:py-12 px-4 sm:px-6">
       <div className="max-w-2xl mx-auto space-y-6">
         <div className="text-center space-y-2">
           <h1
-            className="font-display font-extrabold text-[#0B192C]"
-            style={{ fontSize: 'clamp(1.65rem, 3vw, 2.25rem)', textWrap: 'balance' }}
+            className="font-extrabold text-[#0F2A2E]"
+            style={{ fontSize: 'clamp(1.6rem, 3vw, 2.2rem)', textWrap: 'balance' }}
           >
-            متابعة حالة الطلب وتقييم الفني
+            متابعة الطلب، العروض، والتقييم
           </h1>
-          <p className="text-sm sm:text-base text-[#526071] leading-relaxed">
-            أدخل رقم الطلب المرجعي لمتابعة مراحله وتقييم الفني بعد انتهاء الخدمة.
+          <p className="text-sm text-[#5B6B6D] leading-relaxed">
+            أدخل رقم طلب الخدمة (MS) لمراجعة عروض الفنيين وتقييم الفني، أو رقم طلب المعرض (ST)
+            لمتابعة التوصيل وتقييم التاجر.
           </p>
         </div>
 
         <form
           onSubmit={(e) => void handleSearch(e)}
-          className="bg-white border border-[#E2E8F0] rounded-2xl p-5 sm:p-6 space-y-4"
+          className="bg-white border border-[#E5E0D5] rounded-2xl p-5 sm:p-6 space-y-3.5 shadow-xs"
         >
           <label
             htmlFor="track-code"
-            className="block font-display text-sm font-bold text-[#0B192C]"
+            className="block text-sm font-bold text-[#0F2A2E]"
           >
             رقم الطلب المرجعي
           </label>
@@ -139,13 +275,13 @@ export function TrackOrderPage({ initialCode = '' }: TrackOrderPageProps) {
               dir="ltr"
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              placeholder="MS-2026-1234"
-              className="flex-1 h-12 px-4 bg-[#F7F8FA] border border-[#CBD5E1] rounded-lg text-sm text-[#0B192C] text-center sm:text-right placeholder:text-[#94A3B8] focus:bg-white focus:border-[#0369A1] tabular-nums"
+              placeholder="MS-2026-1234  أو  ST-2026-1234"
+              className="flex-1 h-12 px-4 bg-[#FAF9F6] border border-[#E5E0D5] rounded-xl text-sm text-[#0F2A2E] text-center sm:text-right placeholder:text-[#9AA6A8] focus:bg-white focus:border-[#0F766E] tabular-nums"
             />
             <button
               type="submit"
               disabled={loading}
-              className="h-12 px-6 inline-flex items-center justify-center gap-2 text-sm font-semibold text-white bg-[#0369A1] hover:bg-[#075985] rounded-lg cursor-pointer disabled:opacity-60 whitespace-nowrap"
+              className="h-12 px-6 inline-flex items-center justify-center gap-2 text-sm font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-xl cursor-pointer disabled:opacity-60 whitespace-nowrap"
             >
               {loading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -156,25 +292,25 @@ export function TrackOrderPage({ initialCode = '' }: TrackOrderPageProps) {
             </button>
           </div>
           {error && (
-            <p className="text-xs text-[#B91C1C]" role="alert">
+            <p className="text-xs text-[#B91C1C] font-semibold" role="alert">
               {error}
             </p>
           )}
         </form>
 
         {notFound && (
-          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 text-center space-y-3">
-            <p className="font-display font-bold text-[#0B192C]">
+          <div className="bg-white border border-[#E5E0D5] rounded-2xl p-6 text-center space-y-3">
+            <p className="font-bold text-[#0F2A2E]">
               لم يتم العثور على طلب بهذا الرقم
             </p>
-            <p className="text-xs sm:text-sm text-[#526071]">
+            <p className="text-xs sm:text-sm text-[#5B6B6D]">
               تأكد من كتابة الرقم المرجعي الصحيح أو تواصل معنا مباشرة عبر واتساب.
             </p>
             <a
               href={buildWhatsAppDirectUrl(`أرغب في الاستفسار عن الطلب رقم: ${code}`)}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#15803D] hover:underline"
+              className="inline-flex items-center gap-1.5 text-sm font-bold text-[#15803D] hover:underline"
             >
               <MessageCircle className="w-4 h-4" />
               <span>واتساب {WHATSAPP_DISPLAY}</span>
@@ -182,43 +318,43 @@ export function TrackOrderPage({ initialCode = '' }: TrackOrderPageProps) {
           </div>
         )}
 
+        {/* SERVICE ORDER RESULT (MS-) */}
         {tracking && (
-          <section className="bg-white border border-[#E2E8F0] rounded-2xl p-6 sm:p-8 space-y-6">
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+          <section className="bg-white border border-[#E5E0D5] rounded-2xl p-6 sm:p-8 space-y-6 shadow-xs">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5E0D5] pb-4">
               <div>
-                <div className="text-xs text-[#526071] tabular-nums" dir="ltr">
+                <div className="text-xs text-[#5B6B6D] tabular-nums" dir="ltr">
                   {tracking.referenceCode}
                 </div>
-                <h2 className="font-display text-xl font-extrabold text-[#0B192C] mt-1">
+                <h2 className="text-xl font-extrabold text-[#0F2A2E] mt-1">
                   {tracking.serviceTitle}
                 </h2>
-                <p className="text-xs sm:text-sm text-[#526071] mt-1">
+                <p className="text-xs sm:text-sm text-[#5B6B6D] mt-1">
                   {tracking.area} ·{' '}
                   <span className="tabular-nums">{tracking.preferredDate}</span> ·{' '}
                   {tracking.preferredSlot}
                 </p>
               </div>
-              <div className="text-sm font-bold text-[#0369A1]">
+              <div className="text-sm font-bold text-[#0F766E]">
                 {STATUS_LABELS[tracking.status]}
               </div>
             </div>
 
             {tracking.status === 'cancelled' ? (
               <p className="text-sm text-[#B91C1C] font-medium">
-                تم إلغاء هذا الطلب. إذا كنت بحاجة لإعادة الحجز يمكنك تسجيل طلب جديد أو
-                التواصل معنا.
+                تم إلغاء هذا الطلب. يمكنك تسجيل طلب جديد أو التواصل معنا.
               </p>
             ) : (
               <ol className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {STEPS.map((step, idx) => {
+                {SERVICE_STEPS.map((step, idx) => {
                   const done = stepIdx >= idx;
                   return (
                     <li
                       key={step.id}
                       className={`p-3 rounded-xl border text-center space-y-1.5 ${
                         done
-                          ? 'bg-[#F0F9FF] border-[#BAE6FD] text-[#0B192C]'
-                          : 'bg-[#F7F8FA] border-[#E2E8F0] text-[#94A3B8]'
+                          ? 'bg-[#0F766E]/8 border-[#0F766E]/25 text-[#0F2A2E]'
+                          : 'bg-[#FAF9F6] border-[#E5E0D5] text-[#9AA6A8]'
                       }`}
                     >
                       <div className="text-xs font-bold tabular-nums">0{idx + 1}</div>
@@ -229,10 +365,119 @@ export function TrackOrderPage({ initialCode = '' }: TrackOrderPageProps) {
               </ol>
             )}
 
+            {bidSuccess && (
+              <div className="p-3.5 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-xs sm:text-sm font-bold text-[#065F46] flex items-center gap-2">
+                <CheckCircle2 className="w-5 h-5 shrink-0" />
+                <span>{bidSuccess}</span>
+              </div>
+            )}
+
+            {bidError && (
+              <p className="text-xs font-semibold text-[#B91C1C]" role="alert">
+                {bidError}
+              </p>
+            )}
+
+            {/* Incoming Technician Price Offers (Negotiation) */}
+            {tracking.status === 'pending' && (
+              <div className="space-y-3 pt-2 border-t border-[#E5E0D5]">
+                <div>
+                  <h3 className="text-base font-extrabold text-[#0F2A2E]">
+                    عروض أسعار الفنيين ({bids.length})
+                  </h3>
+                  <p className="text-xs text-[#5B6B6D]">
+                    قارن بين الأسعار وتقييمات الفنيين، ثم اختر العرض المناسب أو تفاوض عبر واتساب.
+                  </p>
+                </div>
+
+                {bids.length === 0 ? (
+                  <div className="p-5 rounded-xl bg-[#FAF9F6] border border-dashed border-[#E5E0D5] text-center text-xs sm:text-sm text-[#5B6B6D]">
+                    طلبك ظاهر الآن للفنيين المعتمدين، وستظهر عروض الأسعار هنا فور تقديمها.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {bids.map((bid) => (
+                      <div
+                        key={bid.id}
+                        className="p-4 rounded-xl bg-[#FAF9F6] border border-[#E5E0D5] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-extrabold text-[#0F2A2E]">
+                              {bid.technicianName}
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#B45309]">
+                              <Star className="w-3.5 h-3.5 fill-[#B45309]" />
+                              <span className="tabular-nums">
+                                {bid.ratingCount > 0
+                                  ? `${bid.avgRating} (${bid.ratingCount})`
+                                  : 'جديد'}
+                              </span>
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#5B6B6D]">{bid.specialty}</p>
+                          {bid.message && (
+                            <p className="text-xs text-[#0F2A2E] bg-white border border-[#E5E0D5] rounded-lg px-2.5 py-1.5 mt-1">
+                              {bid.message}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
+                          <div className="text-lg font-extrabold text-[#0F766E] tabular-nums">
+                            {bid.proposedPrice.toLocaleString('ar-EG')} ج.م
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={acceptingBidId === bid.id}
+                              onClick={() => void handleAcceptBid(bid)}
+                              className="h-9 px-3.5 text-xs font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-lg cursor-pointer disabled:opacity-60 inline-flex items-center gap-1"
+                            >
+                              <UserCheck className="w-3.5 h-3.5" />
+                              {acceptingBidId === bid.id ? 'جاري القبول...' : 'قبول العرض'}
+                            </button>
+                            <a
+                              href={buildWhatsAppDirectUrl(
+                                `مرحباً إدارة الماسة، أود التفاوض على عرض الفني ${bid.technicianName} بسعر ${bid.proposedPrice} ج.م لطلب رقم ${tracking.referenceCode}.`
+                              )}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="h-9 px-2.5 text-xs font-bold text-[#15803D] bg-white border border-[#E5E0D5] rounded-lg inline-flex items-center gap-1"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              تفاوض
+                            </a>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {tracking.assignedTechnicianName && (
-              <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E2E8F0] text-sm">
-                <span className="text-[#526071]">الفني المكلّف: </span>
-                <strong className="text-[#0B192C]">{tracking.assignedTechnicianName}</strong>
+              <div className="p-4 rounded-xl bg-[#FAF9F6] border border-[#E5E0D5] space-y-2.5 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[#5B6B6D]">الفني المكلّف: </span>
+                    <strong className="text-[#0F2A2E]">{tracking.assignedTechnicianName}</strong>
+                  </div>
+                  {typeof tracking.agreedPrice === 'number' && tracking.agreedPrice > 0 && (
+                    <div className="font-extrabold text-[#0F766E] tabular-nums">
+                      السعر المتفق عليه: {tracking.agreedPrice.toLocaleString('ar-EG')} ج.م
+                    </div>
+                  )}
+                </div>
+                {tracking.acceptedByTech && tracking.status !== 'cancelled' && (
+                  <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] text-xs sm:text-sm font-bold text-[#047857]">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      قبل الفني {tracking.assignedTechnicianName} طلبك وجاري التنسيق معك على الموعد.
+                    </span>
+                  </div>
+                )}
               </div>
             )}
 
@@ -240,19 +485,19 @@ export function TrackOrderPage({ initialCode = '' }: TrackOrderPageProps) {
             {tracking.status === 'completed' &&
               tracking.assignedTechnicianId &&
               tracking.assignedTechnicianName && (
-                <div className="pt-4 border-t border-[#E2E8F0]">
+                <div className="p-4 sm:p-5 rounded-2xl bg-[#FFFBEB]/60 border border-[#FDE68A]">
                   {tracking.ratingSubmitted || ratingDone ? (
                     <div className="flex items-center gap-2.5 text-sm font-semibold text-[#15803D]">
                       <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
                       <span>شكراً لك! تم تسجيل تقييمك للفني بنجاح.</span>
                     </div>
                   ) : (
-                    <form onSubmit={(e) => void handleRate(e)} className="space-y-4">
+                    <form onSubmit={(e) => void handleRateTechnician(e)} className="space-y-4">
                       <div>
-                        <h3 className="font-display text-base font-bold text-[#0B192C]">
+                        <h3 className="text-base font-bold text-[#0F2A2E]">
                           قيّم أداء الفني ({tracking.assignedTechnicianName})
                         </h3>
-                        <p className="text-xs text-[#526071] mt-0.5">
+                        <p className="text-xs text-[#5B6B6D] mt-0.5">
                           تقييمك يساعدنا في الحفاظ على جودة الخدمة وحقوق العملاء.
                         </p>
                       </div>
@@ -264,18 +509,18 @@ export function TrackOrderPage({ initialCode = '' }: TrackOrderPageProps) {
                             type="button"
                             aria-label={`${value} من 5`}
                             onClick={() => setScore(value)}
-                            className="p-1.5 rounded-lg hover:bg-[#FEF9C3] cursor-pointer"
+                            className="p-1.5 rounded-lg hover:bg-[#FEF3C7] cursor-pointer"
                           >
                             <Star
                               className={`w-7 h-7 ${
                                 value <= score
-                                  ? 'fill-[#F59E0B] text-[#F59E0B]'
-                                  : 'text-[#CBD5E1]'
+                                  ? 'fill-[#B45309] text-[#B45309]'
+                                  : 'text-[#D6D0C4]'
                               }`}
                             />
                           </button>
                         ))}
-                        <span className="text-sm font-bold text-[#0B192C] tabular-nums mr-2">
+                        <span className="text-sm font-bold text-[#0F2A2E] tabular-nums mr-2">
                           {score} / 5
                         </span>
                       </div>
@@ -286,7 +531,7 @@ export function TrackOrderPage({ initialCode = '' }: TrackOrderPageProps) {
                         value={comment}
                         onChange={(e) => setComment(e.target.value)}
                         placeholder="اكتب رأيك في الخدمة والالتزام بالموعد (اختياري)"
-                        className="w-full p-3 bg-[#F7F8FA] border border-[#CBD5E1] rounded-lg text-sm text-[#0B192C] placeholder:text-[#94A3B8] focus:bg-white focus:border-[#0369A1]"
+                        className="w-full p-3 bg-[#FAF9F6] border border-[#E5E0D5] rounded-xl text-sm text-[#0F2A2E] focus:bg-white focus:border-[#0F766E]"
                       />
 
                       {ratingError && (
@@ -298,7 +543,7 @@ export function TrackOrderPage({ initialCode = '' }: TrackOrderPageProps) {
                       <button
                         type="submit"
                         disabled={ratingBusy}
-                        className="px-6 py-2.5 text-sm font-semibold text-white bg-[#0369A1] hover:bg-[#075985] rounded-lg cursor-pointer disabled:opacity-60"
+                        className="px-6 py-2.5 text-sm font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-xl cursor-pointer disabled:opacity-60"
                       >
                         {ratingBusy ? 'جاري الإرسال...' : 'إرسال التقييم'}
                       </button>
@@ -306,6 +551,138 @@ export function TrackOrderPage({ initialCode = '' }: TrackOrderPageProps) {
                   )}
                 </div>
               )}
+          </section>
+        )}
+
+        {/* STORE ORDER RESULT (ST-) */}
+        {storeTracking && (
+          <section className="bg-white border border-[#E5E0D5] rounded-2xl p-6 sm:p-8 space-y-6 shadow-xs">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5E0D5] pb-4">
+              <div>
+                <div className="text-xs text-[#5B6B6D] tabular-nums" dir="ltr">
+                  {storeTracking.referenceCode}
+                </div>
+                <h2 className="text-xl font-extrabold text-[#0F2A2E] mt-1">
+                  {storeTracking.productTitle}
+                </h2>
+                <p className="text-xs sm:text-sm text-[#5B6B6D] mt-1 inline-flex flex-wrap items-center gap-1.5">
+                  <Store className="w-3.5 h-3.5 text-[#0F766E]" />
+                  <span>{storeTracking.shopName}</span>
+                  <span>·</span>
+                  <span className="tabular-nums">الكمية: {storeTracking.quantity}</span>
+                  <span>·</span>
+                  <strong className="text-[#0F2A2E] tabular-nums">
+                    الإجمالي: {storeTracking.totalAmount.toLocaleString('ar-EG')} ج.م
+                  </strong>
+                </p>
+              </div>
+              <div className="text-sm font-bold text-[#0F766E]">
+                {STORE_ORDER_STATUS_LABELS[storeTracking.status]}
+              </div>
+            </div>
+
+            {storeTracking.status === 'cancelled' ? (
+              <p className="text-sm text-[#B91C1C] font-medium">
+                تم إلغاء هذا الطلب. يمكنك الطلب مجدداً من معرض التجار أو التواصل معنا.
+              </p>
+            ) : (
+              <ol className="grid grid-cols-3 gap-3">
+                {STORE_STEPS.map((step, idx) => {
+                  const done = storeStepIdx >= idx;
+                  return (
+                    <li
+                      key={step.id}
+                      className={`p-3 rounded-xl border text-center space-y-1.5 ${
+                        done
+                          ? 'bg-[#0F766E]/8 border-[#0F766E]/25 text-[#0F2A2E]'
+                          : 'bg-[#FAF9F6] border-[#E5E0D5] text-[#9AA6A8]'
+                      }`}
+                    >
+                      <div className="text-xs font-bold tabular-nums">0{idx + 1}</div>
+                      <div className="text-xs font-semibold">{step.label}</div>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+
+            {/* Merchant Rating after confirmed/delivered */}
+            {(storeTracking.status === 'confirmed' ||
+              storeTracking.status === 'delivered') && (
+              <div className="pt-4 border-t border-[#E5E0D5]">
+                {storeTracking.ratingSubmitted || ratingDone ? (
+                  <div className="flex items-center gap-2.5 text-sm font-semibold text-[#15803D]">
+                    <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
+                    <span>شكراً لك! تم تسجيل تقييمك للمعرض بنجاح.</span>
+                  </div>
+                ) : (
+                  <form onSubmit={(e) => void handleRateMerchant(e)} className="space-y-4">
+                    <div>
+                      <h3 className="text-base font-bold text-[#0F2A2E]">
+                        قيّم المعرض / التاجر ({storeTracking.shopName})
+                      </h3>
+                      <p className="text-xs text-[#5B6B6D] mt-0.5">
+                        تقييمك يساعد باقي العملاء في اختيار المعارض الموثوقة وجودة الخامات.
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2" role="radiogroup" aria-label="تقييم المعرض من 1 إلى 5 نجوم">
+                      {[1, 2, 3, 4, 5].map((value) => (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-label={`${value} من 5`}
+                          onClick={() => setScore(value)}
+                          className="p-1.5 rounded-lg hover:bg-[#FEF3C7] cursor-pointer"
+                        >
+                          <Star
+                            className={`w-7 h-7 ${
+                              value <= score
+                                ? 'fill-[#B45309] text-[#B45309]'
+                                : 'text-[#D6D0C4]'
+                            }`}
+                          />
+                        </button>
+                      ))}
+                      <span className="text-sm font-bold text-[#0F2A2E] tabular-nums mr-2">
+                        {score} / 5
+                      </span>
+                    </div>
+
+                    <input
+                      type="text"
+                      value={reviewerName}
+                      onChange={(e) => setReviewerName(e.target.value)}
+                      placeholder="اسمك الأول (اختياري)"
+                      className="w-full h-11 px-3 bg-[#FAF9F6] border border-[#E5E0D5] rounded-xl text-sm text-[#0F2A2E] focus:bg-white focus:border-[#0F766E]"
+                    />
+
+                    <textarea
+                      rows={2}
+                      maxLength={400}
+                      value={comment}
+                      onChange={(e) => setComment(e.target.value)}
+                      placeholder="اكتب رأيك في جودة الأصناف والأسعار وسرعة التوصيل (اختياري)"
+                      className="w-full p-3 bg-[#FAF9F6] border border-[#E5E0D5] rounded-xl text-sm text-[#0F2A2E] focus:bg-white focus:border-[#0F766E]"
+                    />
+
+                    {ratingError && (
+                      <p className="text-xs text-[#B91C1C]" role="alert">
+                        {ratingError}
+                      </p>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={ratingBusy}
+                      className="px-6 py-2.5 text-sm font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-xl cursor-pointer disabled:opacity-60"
+                    >
+                      {ratingBusy ? 'جاري الإرسال...' : 'إرسال تقييم المعرض'}
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
           </section>
         )}
       </div>

@@ -1,11 +1,25 @@
 import { useState, useEffect, useCallback } from 'react';
-import { AppView, BookingEstimate, ServiceRequest } from './data/services';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from './firebase';
+import {
+  AppView,
+  BookingEstimate,
+  ResolvedUserRole,
+  ServiceRequest,
+} from './data/services';
+import { resolveUserRole } from './services/requestsApi';
 import { Navbar } from './components/Navbar';
+import { HomePage } from './components/HomePage';
+import { StorefrontPage } from './components/StorefrontPage';
 import { SimpleBookingPage } from './components/SimpleBookingPage';
 import { FinishingCalculatorPage } from './components/FinishingCalculatorPage';
 import { TrackOrderPage } from './components/TrackOrderPage';
+import { UnifiedLoginPage } from './components/UnifiedLoginPage';
+import { RegisterHubPage, RegisterTab } from './components/RegisterHubPage';
 import { TechnicianRegisterPage } from './components/TechnicianRegisterPage';
 import { TechnicianPortalPage } from './components/TechnicianPortalPage';
+import { PartnerPortalPage } from './components/PartnerPortalPage';
+import { CustomerPortalPage } from './components/CustomerPortalPage';
 import { AdminDashboardPage } from './components/AdminDashboardPage';
 import { MyRequestsModal } from './components/MyRequestsModal';
 import { Footer } from './components/Footer';
@@ -24,12 +38,39 @@ function loadSavedRequests(): ServiceRequest[] {
   }
 }
 
+function viewForRole(role: ResolvedUserRole): AppView {
+  if (role.kind === 'admin') return 'admin';
+  if (role.kind === 'technician') return 'technician_portal';
+  if (role.kind === 'partner') return 'partner_portal';
+  if (role.kind === 'customer') return 'customer_portal';
+  return 'home';
+}
+
 export default function App() {
-  const [activeView, setActiveView] = useState<AppView>('booking');
+  const [activeView, setActiveView] = useState<AppView>('home');
+  const [registerTab, setRegisterTab] = useState<RegisterTab>('customer');
   const [trackCode, setTrackCode] = useState('');
   const [attachedEstimate, setAttachedEstimate] = useState<BookingEstimate | null>(null);
   const [requests, setRequests] = useState<ServiceRequest[]>(loadSavedRequests);
   const [isRequestsOpen, setIsRequestsOpen] = useState(false);
+  const [currentRole, setCurrentRole] = useState<ResolvedUserRole | null>(null);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      if (!user) {
+        setCurrentRole(null);
+        return;
+      }
+      resolveUserRole(user)
+        .then((role) => {
+          setCurrentRole(role.kind === 'unknown' ? null : role);
+        })
+        .catch(() => {
+          setCurrentRole(null);
+        });
+    });
+    return unsub;
+  }, []);
 
   useEffect(() => {
     try {
@@ -43,6 +84,30 @@ export default function App() {
     setActiveView(view);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
+
+  const openRegister = useCallback(
+    (tab: RegisterTab = 'customer') => {
+      setRegisterTab(tab);
+      navigate('register');
+    },
+    [navigate]
+  );
+
+  const handleRoleResolved = useCallback(
+    (role: ResolvedUserRole) => {
+      setCurrentRole(role);
+      navigate(viewForRole(role));
+    },
+    [navigate]
+  );
+
+  const handleOpenMyPortal = useCallback(() => {
+    if (!currentRole) {
+      navigate('login');
+      return;
+    }
+    navigate(viewForRole(currentRole));
+  }, [currentRole, navigate]);
 
   const handleTrackOrder = useCallback(
     (code: string) => {
@@ -74,13 +139,42 @@ export default function App() {
     setRequests((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
+  const signedInCustomer =
+    currentRole?.kind === 'customer' ? currentRole.profile : null;
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F8FA] text-[#0B192C]">
-      <Navbar activeView={activeView} onNavigate={navigate} />
+    <div className="min-h-screen flex flex-col text-[#0F2A2E]">
+      <Navbar
+        activeView={activeView}
+        currentRole={currentRole}
+        onNavigate={navigate}
+        onOpenMyPortal={handleOpenMyPortal}
+      />
+
+      {activeView === 'home' && (
+        <HomePage
+          onOpenBooking={() => navigate('booking')}
+          onOpenStore={() => navigate('store')}
+          onOpenLogin={() => navigate('login')}
+          onOpenRegister={openRegister}
+          onOpenCalculator={() => navigate('calculator')}
+          onOpenTrack={() => handleTrackOrder('')}
+        />
+      )}
+
+      {activeView === 'store' && (
+        <StorefrontPage
+          onBackHome={() => navigate('home')}
+          onTrackOrder={(c) => handleTrackOrder(c ?? '')}
+          onMerchantLogin={() => navigate('login')}
+        />
+      )}
 
       {activeView === 'booking' && (
         <SimpleBookingPage
           attachedEstimate={attachedEstimate}
+          signedInCustomer={signedInCustomer}
+          onBackHome={() => navigate('home')}
           onClearEstimate={() => setAttachedEstimate(null)}
           onOpenCalculator={() => navigate('calculator')}
           onTrackOrder={handleTrackOrder}
@@ -91,12 +185,32 @@ export default function App() {
 
       {activeView === 'calculator' && (
         <FinishingCalculatorPage
-          onBack={() => navigate('booking')}
+          onBack={() => navigate('home')}
           onApplyEstimate={handleApplyEstimate}
         />
       )}
 
       {activeView === 'track' && <TrackOrderPage initialCode={trackCode} />}
+
+      {activeView === 'login' && (
+        <UnifiedLoginPage
+          onRoleResolved={handleRoleResolved}
+          onOpenRegister={openRegister}
+          onGuestBooking={() => navigate('booking')}
+        />
+      )}
+
+      {activeView === 'register' && (
+        <RegisterHubPage
+          key={registerTab}
+          initialTab={registerTab}
+          onOpenLogin={() => navigate('login')}
+          onOpenCustomerPortal={() => navigate('customer_portal')}
+          onOpenTechnicianPortal={() => navigate('technician_portal')}
+          onOpenPartnerPortal={() => navigate('partner_portal')}
+          onGuestBooking={() => navigate('booking')}
+        />
+      )}
 
       {activeView === 'technician_register' && (
         <TechnicianRegisterPage
@@ -106,13 +220,29 @@ export default function App() {
 
       {activeView === 'technician_portal' && (
         <TechnicianPortalPage
-          onRegisterNew={() => navigate('technician_register')}
+          onRegisterNew={() => openRegister('technician')}
+        />
+      )}
+
+      {activeView === 'partner_portal' && (
+        <PartnerPortalPage
+          onOpenLogin={() => navigate('login')}
+          onRegisterPartner={() => openRegister('partner')}
+        />
+      )}
+
+      {activeView === 'customer_portal' && (
+        <CustomerPortalPage
+          onOpenBooking={() => navigate('booking')}
+          onOpenCalculator={() => navigate('calculator')}
+          onTrackOrder={handleTrackOrder}
+          onOpenLogin={() => navigate('login')}
         />
       )}
 
       {activeView === 'admin' && (
         <AdminDashboardPage
-          onBack={() => navigate('booking')}
+          onBack={() => navigate('home')}
           onOpenTechnicianPortal={() => navigate('technician_portal')}
         />
       )}

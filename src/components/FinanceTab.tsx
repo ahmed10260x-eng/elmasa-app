@@ -1,13 +1,16 @@
 import { useMemo, useState } from 'react';
-import { Loader2, MessageCircle, Save } from 'lucide-react';
+import { CheckCircle2, Loader2, MessageCircle, Save, X } from 'lucide-react';
 import {
   DEFAULT_COMMISSION_RATE,
+  PAYMENT_PROOF_STATUS_LABELS,
+  PaymentProofStatus,
   ServiceRequest,
   STATUS_LABELS,
   Technician,
 } from '../data/services';
 import {
   buildTechnicianStatementWhatsAppUrl,
+  reviewTechnicianPaymentProof,
   updateOrderFinancialsInFirestore,
 } from '../services/requestsApi';
 
@@ -22,6 +25,7 @@ interface FinanceTabProps {
       companyShare: number;
       commissionPaid: boolean;
       paymentNote: string;
+      paymentProofStatus?: PaymentProofStatus;
     }
   ) => void;
 }
@@ -32,6 +36,8 @@ export function FinanceTab({
   onOrderFinancialUpdated,
 }: FinanceTabProps) {
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [proofBusyId, setProofBusyId] = useState<string | null>(null);
+  const [previewProofImage, setPreviewProofImage] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<
     Record<
       string,
@@ -103,6 +109,43 @@ export function FinanceTab({
       setError('تعذر حفظ التسوية المالية. حاول مرة أخرى.');
     } finally {
       setSavingId(null);
+    }
+  };
+
+  const handleReviewProof = async (
+    order: ServiceRequest,
+    decision: 'verified' | 'rejected'
+  ) => {
+    const note =
+      decision === 'verified'
+        ? 'تم التحقق من إيصال التحويل واعتماد السداد'
+        : 'الصورة غير واضحة أو المبلغ غير مطابق — يرجى إعادة الرفع';
+    const amount = Number(order.jobAmount ?? 0);
+    const rate = Number(order.commissionRate ?? DEFAULT_COMMISSION_RATE);
+    const share =
+      typeof order.companyShare === 'number'
+        ? order.companyShare
+        : Math.round(((amount * rate) / 100) * 100) / 100;
+    setProofBusyId(order.id);
+    setError(null);
+    try {
+      await reviewTechnicianPaymentProof(order.id, decision, note);
+      setDraftField(order, {
+        commissionPaid: decision === 'verified',
+        paymentNote: note,
+      });
+      onOrderFinancialUpdated(order.id, {
+        jobAmount: amount,
+        commissionRate: rate,
+        companyShare: share,
+        commissionPaid: decision === 'verified',
+        paymentNote: note,
+        paymentProofStatus: decision,
+      });
+    } catch {
+      setError('تعذر تحديث حالة مراجعة الإيصال.');
+    } finally {
+      setProofBusyId(null);
     }
   };
 
@@ -378,12 +421,94 @@ export function FinanceTab({
                       <span>حفظ التسوية</span>
                     </button>
                   </div>
+
+                  {order.paymentProofData && (
+                    <div className="p-3 rounded-xl bg-[#FFFBEB]/60 border border-[#FDE68A] flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewProofImage(order.paymentProofData ?? null)
+                          }
+                          className="rounded-lg overflow-hidden border border-[#FCD34D] shrink-0 cursor-pointer"
+                          aria-label={`معاينة إيصال ${order.referenceCode}`}
+                        >
+                          <img
+                            src={order.paymentProofData}
+                            alt="إيصال تحويل النسبة"
+                            className="w-14 h-14 object-cover"
+                          />
+                        </button>
+                        <div className="text-xs space-y-0.5">
+                          <div className="font-bold text-[#0B192C]">
+                            {PAYMENT_PROOF_STATUS_LABELS[
+                              order.paymentProofStatus ?? 'submitted'
+                            ]}
+                          </div>
+                          {order.paymentProofNote && (
+                            <div className="text-[#526071]">{order.paymentProofNote}</div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={proofBusyId === order.id}
+                          onClick={() => void handleReviewProof(order, 'verified')}
+                          className="h-8 px-3 inline-flex items-center gap-1 text-xs font-bold text-white bg-[#15803D] hover:bg-[#166534] rounded-lg cursor-pointer disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>اعتماد الإيصال</span>
+                        </button>
+                        {order.paymentProofStatus !== 'rejected' && (
+                          <button
+                            type="button"
+                            disabled={proofBusyId === order.id}
+                            onClick={() => void handleReviewProof(order, 'rejected')}
+                            className="h-8 px-3 text-xs font-bold text-[#B91C1C] bg-white border border-[#FECACA] hover:bg-[#FEF2F2] rounded-lg cursor-pointer disabled:opacity-50"
+                          >
+                            رفض
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}
           </div>
         )}
       </div>
+
+      {previewProofImage && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="معاينة إيصال التحويل"
+          onClick={() => setPreviewProofImage(null)}
+        >
+          <div
+            className="relative max-w-2xl w-full bg-white rounded-2xl p-2 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setPreviewProofImage(null)}
+              aria-label="إغلاق المعاينة"
+              className="absolute left-4 top-4 w-9 h-9 rounded-full bg-white/90 text-[#0B192C] inline-flex items-center justify-center shadow cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <img
+              src={previewProofImage}
+              alt="إيصال تحويل النسبة بالحجم الكامل"
+              className="w-full max-h-[82vh] object-contain rounded-xl"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

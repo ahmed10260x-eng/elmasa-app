@@ -20,11 +20,17 @@ export type RequestSource = 'web' | 'estimator';
 export type GovernorateOption = 'الغربية' | 'الدقهلية' | 'الغربية والدقهلية';
 
 export type AppView =
+  | 'home'
+  | 'store'
   | 'booking'
   | 'calculator'
   | 'track'
+  | 'login'
+  | 'register'
   | 'technician_register'
   | 'technician_portal'
+  | 'partner_portal'
+  | 'customer_portal'
   | 'admin';
 
 export type AdminRole = 'super_admin' | 'sub_admin';
@@ -33,6 +39,7 @@ export interface AdminPermissions {
   orders: boolean;
   technicians: boolean;
   finance: boolean;
+  partners?: boolean;
 }
 
 export interface AdminAccount {
@@ -54,7 +61,75 @@ export const PHONE_SECONDARY_DISPLAY = '01505454666';
 export const PHONE_SECONDARY_HREF = 'tel:+201505454666';
 export const SERVICE_COVERAGE_SHORT = 'الغربية والدقهلية · قريباً جميع المحافظات';
 export const DEFAULT_COMMISSION_RATE = 15;
+export const DEFAULT_PARTNER_COMMISSION_RATE = 10;
 export const CONTRACT_VERSION = '2026-v1';
+export const PARTNER_AGREEMENT_VERSION = '2026-v1';
+
+export type PartnerSaleStatus = 'pending_approval' | 'approved' | 'paid' | 'rejected';
+
+export interface Partner {
+  id: string;
+  shopName: string;
+  ownerName: string;
+  phone: string;
+  address: string;
+  governorate: GovernorateOption;
+  commercialReg?: string;
+  username?: string;
+  authUid?: string;
+  accountActive?: boolean;
+  registrationStatus: RegistrationStatus;
+  commissionRate: number;
+  agreementAccepted: boolean;
+  agreementVersion: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface PartnerSale {
+  id: string;
+  referenceCode: string;
+  partnerId: string;
+  partnerAuthUid?: string;
+  shopName: string;
+  ownerName: string;
+  customerName: string;
+  invoiceRef?: string;
+  description: string;
+  saleDate: string;
+  saleAmount: number;
+  commissionRate: number;
+  companyShare: number;
+  status: PartnerSaleStatus;
+  adminNote?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface CustomerAccount {
+  uid: string;
+  username: string;
+  name: string;
+  phone: string;
+  area: string;
+  address: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export type ResolvedUserRole =
+  | { kind: 'admin' }
+  | { kind: 'technician'; profile: Technician }
+  | { kind: 'partner'; profile: Partner }
+  | { kind: 'customer'; profile: CustomerAccount }
+  | { kind: 'unknown' };
+
+export const PARTNER_SALE_STATUS_LABELS: Record<PartnerSaleStatus, string> = {
+  pending_approval: 'بانتظار موافقة الإدارة',
+  approved: 'معتمدة (مستحقة السداد)',
+  paid: 'تم السداد',
+  rejected: 'مرفوضة',
+};
 
 export interface ServiceItem {
   id: string;
@@ -117,8 +192,153 @@ export interface OrderTrackingInfo {
   assignedTechnicianId?: string;
   assignedTechnicianAuthUid?: string;
   assignedTechnicianName?: string;
+  acceptedBidId?: string;
+  agreedPrice?: number;
+  acceptedByTech?: boolean;
   ratingSubmitted: boolean;
   updatedAt: string;
+}
+
+export type PaymentProofStatus =
+  | 'none'
+  | 'awaiting_transfer'
+  | 'submitted'
+  | 'verified'
+  | 'rejected';
+
+export const PAYMENT_PROOF_STATUS_LABELS: Record<PaymentProofStatus, string> = {
+  none: 'لا يوجد',
+  awaiting_transfer: 'بانتظار تحويل النسبة',
+  submitted: 'تم رفع إيصال التحويل (قيد المراجعة)',
+  verified: 'تم اعتماد التحويل',
+  rejected: 'مرفوض — يرجى إعادة الرفع',
+};
+
+export interface PublicOrder {
+  referenceCode: string;
+  requestId: string;
+  serviceTitle: string;
+  area: string;
+  preferredDate: string;
+  preferredSlot: string;
+  notes: string;
+  estimateSummary?: string;
+  status: RequestStatus;
+  bidsCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type OrderBidStatus = 'pending' | 'accepted' | 'rejected';
+
+export interface OrderBid {
+  id: string;
+  referenceCode: string;
+  requestId: string;
+  technicianId: string;
+  technicianAuthUid: string;
+  technicianName: string;
+  specialty: string;
+  avgRating: number;
+  ratingCount: number;
+  proposedPrice: number;
+  message: string;
+  status: OrderBidStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ProductCategory =
+  | 'تأسيس'
+  | 'تشطيب'
+  | 'أطقم صحية'
+  | 'خلاطات ومحابس'
+  | 'سخانات وفلاتر'
+  | 'أخرى';
+
+export const PRODUCT_CATEGORIES: ProductCategory[] = [
+  'تأسيس',
+  'تشطيب',
+  'أطقم صحية',
+  'خلاطات ومحابس',
+  'سخانات وفلاتر',
+  'أخرى',
+];
+
+export const PRODUCT_UNITS = ['قطعة', 'طقم', 'متر', 'لفة', 'كرتونة', 'عبوة'];
+
+export interface MerchantProduct {
+  id: string;
+  partnerId: string;
+  partnerAuthUid: string;
+  shopName: string;
+  governorate: GovernorateOption;
+  category: ProductCategory;
+  title: string;
+  description: string;
+  unit: string;
+  price: number;
+  available: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type StoreOrderStatus = 'new' | 'confirmed' | 'delivered' | 'cancelled';
+
+export const STORE_ORDER_STATUS_LABELS: Record<StoreOrderStatus, string> = {
+  new: 'طلب جديد',
+  confirmed: 'تم التأكيد والتجهيز',
+  delivered: 'تم التسليم',
+  cancelled: 'ملغي',
+};
+
+export interface StoreOrder {
+  id: string;
+  referenceCode: string;
+  partnerId: string;
+  partnerAuthUid?: string;
+  shopName: string;
+  productId: string;
+  productTitle: string;
+  unit: string;
+  unitPrice: number;
+  quantity: number;
+  totalAmount: number;
+  customerName: string;
+  phone: string;
+  area: string;
+  address: string;
+  notes: string;
+  customerUid?: string;
+  status: StoreOrderStatus;
+  saleRecorded: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StoreOrderTracking {
+  referenceCode: string;
+  partnerId: string;
+  partnerAuthUid?: string;
+  shopName: string;
+  productTitle: string;
+  quantity: number;
+  totalAmount: number;
+  status: StoreOrderStatus;
+  ratingSubmitted: boolean;
+  updatedAt: string;
+}
+
+export interface MerchantReview {
+  id: string;
+  referenceCode: string;
+  partnerId: string;
+  partnerAuthUid?: string;
+  shopName: string;
+  reviewerName: string;
+  score: number;
+  comment: string;
+  createdAt: string;
 }
 
 export interface ServiceRequest {
@@ -148,6 +368,10 @@ export interface ServiceRequest {
   companyShare?: number;
   commissionPaid?: boolean;
   paymentNote?: string;
+  acceptedByTech?: boolean;
+  paymentProofData?: string;
+  paymentProofNote?: string;
+  paymentProofStatus?: PaymentProofStatus;
   syncedToCloud?: boolean;
 }
 
