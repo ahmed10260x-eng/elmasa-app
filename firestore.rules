@@ -11,15 +11,19 @@ service cloud.firestore {
     }
 
     function isValidRefCode(code) {
-      return code is string && code.size() >= 6 && code.size() <= 24 && code.matches('^MS-[0-9]{4}-[0-9]{4}$');
+      return code is string && code.size() >= 6 && code.size() <= 24 && code.matches('^MS-[0-9]{4}-[0-9]{4,8}$');
     }
 
     function isValidStoreRefCode(code) {
-      return code is string && code.size() >= 6 && code.size() <= 24 && code.matches('^ST-[0-9]{4}-[0-9]{4}$');
+      return code is string && code.size() >= 6 && code.size() <= 24 && code.matches('^ST-[0-9]{4}-[0-9]{4,8}$');
     }
 
     function isValidPartnerRefCode(code) {
-      return code is string && code.size() >= 6 && code.size() <= 24 && code.matches('^PT-[0-9]{4}-[0-9]{4}$');
+      return code is string && code.size() >= 6 && code.size() <= 24 && code.matches('^PT-[0-9]{4}-[0-9]{4,8}$');
+    }
+
+    function isValidInvoiceCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 26 && code.matches('^INV-[0-9]{4}-[0-9]{4,8}$');
     }
 
     function isValidUsername(username) {
@@ -278,17 +282,23 @@ service cloud.firestore {
         'partnerId', 'partnerAuthUid', 'shopName', 'governorate', 'category',
         'title', 'description', 'unit', 'price', 'available', 'createdAt', 'updatedAt'
       ];
+      let allowedKeys = [
+        'partnerId', 'partnerAuthUid', 'shopName', 'shopPhone', 'governorate', 'category',
+        'title', 'description', 'unit', 'price', 'imageData', 'available', 'createdAt', 'updatedAt'
+      ];
       return data.keys().hasAll(requiredKeys) &&
-        data.keys().hasOnly(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
         isValidId(data.partnerId) &&
         isValidId(data.partnerAuthUid) &&
         data.shopName is string && data.shopName.size() >= 2 && data.shopName.size() <= 120 &&
+        (!('shopPhone' in data) || (data.shopPhone is string && (data.shopPhone.size() == 0 || (data.shopPhone.size() >= 8 && data.shopPhone.size() <= 20 && data.shopPhone.matches('^\\+?[0-9\\s\\-]{8,20}$'))))) &&
         data.governorate in ['الغربية', 'الدقهلية', 'الغربية والدقهلية'] &&
         data.category in ['تأسيس', 'تشطيب', 'أطقم صحية', 'خلاطات ومحابس', 'سخانات وفلاتر', 'أخرى'] &&
         data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
         data.description is string && data.description.size() <= 400 &&
         data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 40 &&
         data.price is number && data.price >= 1 && data.price <= 5000000 &&
+        (!('imageData' in data) || (data.imageData is string && data.imageData.size() <= 400000 && data.imageData.matches('^data:image/(jpeg|jpg|png|webp);base64,.*'))) &&
         data.available is bool &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -302,17 +312,20 @@ service cloud.firestore {
         'createdAt', 'updatedAt'
       ];
       let allowedKeys = [
-        'referenceCode', 'partnerId', 'partnerAuthUid', 'shopName', 'productId',
+        'referenceCode', 'invoiceCode', 'partnerId', 'partnerAuthUid', 'shopName', 'shopPhone', 'productId',
         'productTitle', 'unit', 'unitPrice', 'quantity', 'totalAmount',
         'customerName', 'phone', 'area', 'address', 'notes', 'customerUid',
+        'paymentMethod', 'paymentStatus', 'paymentRef', 'paymentProofData',
         'status', 'saleRecorded', 'createdAt', 'updatedAt'
       ];
       return data.keys().hasAll(requiredKeys) &&
         data.keys().hasOnly(allowedKeys) &&
         isValidStoreRefCode(data.referenceCode) &&
+        (!('invoiceCode' in data) || isValidInvoiceCode(data.invoiceCode)) &&
         isValidId(data.partnerId) &&
         (!('partnerAuthUid' in data) || (data.partnerAuthUid is string && data.partnerAuthUid.size() <= 128)) &&
         data.shopName is string && data.shopName.size() >= 2 && data.shopName.size() <= 120 &&
+        (!('shopPhone' in data) || (data.shopPhone is string && (data.shopPhone.size() == 0 || (data.shopPhone.size() >= 8 && data.shopPhone.size() <= 20 && data.shopPhone.matches('^\\+?[0-9\\s\\-]{8,20}$'))))) &&
         isValidId(data.productId) &&
         data.productTitle is string && data.productTitle.size() >= 2 && data.productTitle.size() <= 140 &&
         data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 40 &&
@@ -325,6 +338,10 @@ service cloud.firestore {
         data.address is string && data.address.size() >= 4 && data.address.size() <= 250 &&
         data.notes is string && data.notes.size() <= 400 &&
         (!('customerUid' in data) || (isSignedIn() && data.customerUid == request.auth.uid)) &&
+        (!('paymentMethod' in data) || data.paymentMethod in ['cod', 'vodafone_cash', 'instapay']) &&
+        (!('paymentStatus' in data) || data.paymentStatus in ['pending', 'awaiting_verification', 'verified', 'rejected']) &&
+        (!('paymentRef' in data) || (data.paymentRef is string && data.paymentRef.size() <= 80)) &&
+        (!('paymentProofData' in data) || (data.paymentProofData is string && data.paymentProofData.size() <= 400000 && data.paymentProofData.matches('^data:image/(jpeg|jpg|png|webp);base64,.*'))) &&
         data.status in ['new', 'confirmed', 'delivered', 'cancelled'] &&
         data.saleRecorded is bool &&
         data.createdAt is timestamp &&
@@ -508,6 +525,35 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isBidAcceptedForRequest(requestId, refCode, trackingAfter, inc) {
+      let bidAfter = getAfter(/databases/$(database)/documents/order_tracking/$(refCode)/bids/$(trackingAfter.acceptedBidId)).data;
+      return bidAfter.status == 'accepted' &&
+        bidAfter.requestId == requestId &&
+        inc.assignedTechnicianId == bidAfter.technicianId &&
+        inc.assignedTechnicianAuthUid == bidAfter.technicianAuthUid &&
+        inc.assignedTechnicianName == bidAfter.technicianName &&
+        trackingAfter.assignedTechnicianId == bidAfter.technicianId &&
+        trackingAfter.assignedTechnicianAuthUid == bidAfter.technicianAuthUid &&
+        trackingAfter.assignedTechnicianName == bidAfter.technicianName &&
+        inc.jobAmount == bidAfter.proposedPrice &&
+        trackingAfter.agreedPrice == bidAfter.proposedPrice;
+    }
+
+    function isCustomerAcceptingValidBid(requestId, ex, inc) {
+      let refCode = ex.referenceCode;
+      let trackingAfter = getAfter(/databases/$(database)/documents/order_tracking/$(refCode)).data;
+      return ex.status == 'pending' &&
+        inc.status == 'assigned' &&
+        inc.diff(ex).affectedKeys().hasOnly([
+          'status', 'assignedTechnicianId', 'assignedTechnicianAuthUid',
+          'assignedTechnicianName', 'jobAmount', 'updatedAt'
+        ]) &&
+        trackingAfter.status == 'assigned' &&
+        ('acceptedBidId' in trackingAfter) &&
+        isValidId(trackingAfter.acceptedBidId) &&
+        isBidAcceptedForRequest(requestId, refCode, trackingAfter, inc);
+    }
+
     match /service_requests/{requestId} {
       allow create: if isValidId(requestId) &&
         isValidServiceRequest(incoming()) &&
@@ -561,6 +607,7 @@ service cloud.firestore {
             (!('commissionRate' in incoming().diff(existing()).affectedKeys()) ||
               incoming().commissionRate == 15 ||
               (('commissionRate' in existing()) && incoming().commissionRate == existing().commissionRate))) ||
+          isCustomerAcceptingValidBid(requestId, existing(), incoming()) ||
           (isOwnerOfRecord(existing()) &&
             existing().status == 'pending' &&
             incoming().status == 'cancelled' &&
@@ -649,7 +696,8 @@ service cloud.firestore {
               incoming().status in ['accepted', 'rejected'] &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'status', 'updatedAt'
-              ])) ||
+              ]) &&
+              getAfter(/databases/$(database)/documents/order_tracking/$(referenceCode)).data.status == 'assigned') ||
             (canManageOrders() &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'status', 'updatedAt'
@@ -689,7 +737,8 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['bidsCount', 'updatedAt'])) ||
           (existing().status == 'pending' &&
             incoming().status == 'assigned' &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+            getAfter(/databases/$(database)/documents/order_tracking/$(referenceCode)).data.status == 'assigned')
         );
 
       allow delete: if isValidRefCode(referenceCode) && canManageOrders();
@@ -731,6 +780,7 @@ service cloud.firestore {
         isValidStoreOrder(incoming()) &&
         incoming().status == 'new' &&
         incoming().saleRecorded == false &&
+        (!('paymentStatus' in incoming()) || incoming().paymentStatus in ['pending', 'awaiting_verification']) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         (!('customerUid' in incoming()) || (isSignedIn() && incoming().customerUid == request.auth.uid));
@@ -755,6 +805,8 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         (
           canManagePartners() ||
+          (canManageFinance() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'updatedAt'])) ||
           (isSignedIn() &&
             ('partnerAuthUid' in existing()) &&
             existing().partnerAuthUid == request.auth.uid &&

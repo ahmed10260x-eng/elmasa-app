@@ -98,11 +98,11 @@ export function TrackOrderPage({ initialCode = '' }: TrackOrderPageProps) {
     setComment('');
     setScore(5);
 
-    const isServiceCode = /^MS-[0-9]{4}-[0-9]{4}$/.test(clean);
-    const isStoreCode = /^ST-[0-9]{4}-[0-9]{4}$/.test(clean);
+    const isServiceCode = /^MS-[0-9]{4}-[0-9]{4,8}$/.test(clean);
+    const isStoreCode = /^ST-[0-9]{4}-[0-9]{4,8}$/.test(clean);
 
     if (!isServiceCode && !isStoreCode) {
-      setError('أدخل رقم الطلب بالصيغة الصحيحة (MS-2026-1234 للخدمات أو ST-2026-1234 للمعرض).');
+      setError('أدخل رقم الطلب بالصيغة الصحيحة (مثال: MS-2026-123456 للخدمات أو ST-2026-123456 للمعرض).');
       return;
     }
 
@@ -275,7 +275,7 @@ export function TrackOrderPage({ initialCode = '' }: TrackOrderPageProps) {
               dir="ltr"
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              placeholder="MS-2026-1234  أو  ST-2026-1234"
+              placeholder="MS-2026-123456  أو  ST-2026-123456"
               className="flex-1 h-12 px-4 bg-[#FAF9F6] border border-[#E5E0D5] rounded-xl text-sm text-[#0F2A2E] text-center sm:text-right placeholder:text-[#9AA6A8] focus:bg-white focus:border-[#0F766E] tabular-nums"
             />
             <button
@@ -470,13 +470,23 @@ export function TrackOrderPage({ initialCode = '' }: TrackOrderPageProps) {
                     </div>
                   )}
                 </div>
-                {tracking.acceptedByTech && tracking.status !== 'cancelled' && (
+                {tracking.acceptedByTech && tracking.status !== 'cancelled' ? (
                   <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] text-xs sm:text-sm font-bold text-[#047857]">
                     <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>
                       قبل الفني {tracking.assignedTechnicianName} طلبك وجاري التنسيق معك على الموعد.
                     </span>
                   </div>
+                ) : (
+                  tracking.status === 'assigned' &&
+                  tracking.acceptedBidId && (
+                    <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[#0F766E]/8 border border-[#0F766E]/20 text-xs sm:text-sm font-semibold text-[#0F2A2E]">
+                      <CheckCircle2 className="w-4 h-4 shrink-0 text-[#0F766E]" aria-hidden="true" />
+                      <span>
+                        تم إرسال طلبك مباشرة إلى الفني {tracking.assignedTechnicianName} وإلى الإدارة للتواصل معك وتأكيد الموعد.
+                      </span>
+                    </div>
+                  )
                 )}
               </div>
             )}

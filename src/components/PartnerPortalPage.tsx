@@ -3,6 +3,7 @@ import { User, onAuthStateChanged, signOut } from 'firebase/auth';
 import {
   CheckCircle2,
   FileText,
+  ImagePlus,
   Loader2,
   LogOut,
   MessageCircle,
@@ -15,6 +16,7 @@ import {
   Star,
   Store,
   Trash2,
+  X,
 } from 'lucide-react';
 import { auth } from '../firebase';
 import {
@@ -29,6 +31,8 @@ import {
   ProductCategory,
   REGISTRATION_STATUS_LABELS,
   STORE_ORDER_STATUS_LABELS,
+  STORE_PAYMENT_METHOD_LABELS,
+  STORE_PAYMENT_STATUS_LABELS,
   StoreOrder,
   StoreOrderStatus,
   WHATSAPP_DISPLAY,
@@ -36,6 +40,7 @@ import {
 import {
   buildStoreOrderCustomerWhatsAppUrl,
   buildWhatsAppDirectUrl,
+  compressProductImage,
   confirmStoreOrderAndRecordSale,
   createMerchantProduct,
   createPartnerSale,
@@ -45,6 +50,7 @@ import {
   fetchPublicMerchantReviews,
   fetchSalesForPartner,
   fetchStoreOrdersForPartner,
+  syncPartnerShopPhoneToProducts,
   updateMerchantProduct,
   updateStoreOrderStatus,
 } from '../services/requestsApi';
@@ -91,7 +97,12 @@ export function PartnerPortalPage({
   const [prodPrice, setProdPrice] = useState('');
   const [prodDesc, setProdDesc] = useState('');
   const [prodAvailable, setProdAvailable] = useState(true);
+  const [prodImageData, setProdImageData] = useState<string | null>(null);
+  const [prodImageChanged, setProdImageChanged] = useState(false);
+  const [prodImageBusy, setProdImageBusy] = useState(false);
   const [prodBusy, setProdBusy] = useState(false);
+  const [syncPhoneBusy, setSyncPhoneBusy] = useState(false);
+  const [syncPhoneNotice, setSyncPhoneNotice] = useState<string | null>(null);
   const [prodError, setProdError] = useState<string | null>(null);
   const [confirmDeleteProdId, setConfirmDeleteProdId] = useState<string | null>(null);
 
@@ -134,9 +145,28 @@ export function PartnerPortalPage({
           fetchPublicMerchantReviews(),
         ]);
         setSales(salesList);
-        setProducts(prodList);
         setStoreOrders(ordersList);
         setReviews(allReviews.filter((r) => r.partnerId === profile.id));
+        const cleanProfilePhone = (profile.phone ?? '').trim();
+        const needsPhoneSync =
+          cleanProfilePhone.replace(/\D/g, '').length >= 8 &&
+          prodList.some(
+            (p) =>
+              (p.shopPhone ?? '').trim() !== cleanProfilePhone ||
+              (p.shopName ?? '').trim() !== (profile.shopName ?? '').trim()
+          );
+        if (needsPhoneSync) {
+          setProducts(
+            prodList.map((p) => ({
+              ...p,
+              shopPhone: cleanProfilePhone,
+              shopName: profile.shopName.trim(),
+            }))
+          );
+          void syncPartnerShopPhoneToProducts(profile).catch(() => {});
+        } else {
+          setProducts(prodList);
+        }
       } else {
         setSales([]);
         setProducts([]);
@@ -202,6 +232,38 @@ export function PartnerPortalPage({
     };
   }, [sales]);
 
+  const outdatedPhoneCount = useMemo(() => {
+    if (!partner?.phone) return 0;
+    const clean = partner.phone.trim();
+    return products.filter((p) => (p.shopPhone ?? '').trim() !== clean).length;
+  }, [products, partner]);
+
+  const handleSyncShopPhone = async () => {
+    if (!partner) return;
+    setSyncPhoneBusy(true);
+    setSyncPhoneNotice(null);
+    setProdError(null);
+    try {
+      const updated = await syncPartnerShopPhoneToProducts(partner);
+      setProducts((prev) =>
+        prev.map((p) => ({
+          ...p,
+          shopPhone: partner.phone.trim(),
+          shopName: partner.shopName.trim(),
+        }))
+      );
+      setSyncPhoneNotice(
+        updated > 0
+          ? `تم تحديث رقم واتساب المعرض (${partner.phone}) في ${updated} صنف.`
+          : 'جميع الأصناف محدّثة بالفعل برقم واتساب المعرض.'
+      );
+    } catch {
+      setProdError('تعذر تحديث رقم الواتساب لجميع الأصناف.');
+    } finally {
+      setSyncPhoneBusy(false);
+    }
+  };
+
   const resetProductForm = () => {
     setEditingProductId(null);
     setProdTitle('');
@@ -210,6 +272,8 @@ export function PartnerPortalPage({
     setProdPrice('');
     setProdDesc('');
     setProdAvailable(true);
+    setProdImageData(null);
+    setProdImageChanged(false);
     setProdError(null);
   };
 
@@ -221,7 +285,28 @@ export function PartnerPortalPage({
     setProdPrice(String(product.price));
     setProdDesc(product.description);
     setProdAvailable(product.available);
+    setProdImageData(product.imageData ?? null);
+    setProdImageChanged(false);
     setProdError(null);
+  };
+
+  const handleSelectProductImage = async (file: File | undefined) => {
+    if (!file) return;
+    setProdError(null);
+    if (!file.type.startsWith('image/')) {
+      setProdError('يرجى اختيار ملف صورة (JPG / PNG / WebP).');
+      return;
+    }
+    setProdImageBusy(true);
+    try {
+      const compressed = await compressProductImage(file);
+      setProdImageData(compressed);
+      setProdImageChanged(true);
+    } catch {
+      setProdError('تعذر ضغط الصورة أو حجمها كبير جداً. جرّب صورة أصغر.');
+    } finally {
+      setProdImageBusy(false);
+    }
   };
 
   const handleSaveProduct = async (e: React.FormEvent) => {
@@ -241,14 +326,19 @@ export function PartnerPortalPage({
     setProdBusy(true);
     try {
       if (editingProductId) {
-        await updateMerchantProduct(editingProductId, {
+        const patch: Parameters<typeof updateMerchantProduct>[1] = {
           category: prodCategory,
           title: prodTitle,
           description: prodDesc,
           unit: prodUnit,
           price: priceNum,
           available: prodAvailable,
-        });
+          shopPhone: partner.phone,
+        };
+        if (prodImageChanged) {
+          patch.imageData = prodImageData ?? null;
+        }
+        await updateMerchantProduct(editingProductId, patch);
         setProducts((prev) =>
           prev.map((p) =>
             p.id === editingProductId
@@ -260,6 +350,8 @@ export function PartnerPortalPage({
                   unit: prodUnit,
                   price: Math.round(priceNum),
                   available: prodAvailable,
+                  shopPhone: partner.phone.trim(),
+                  imageData: prodImageChanged ? (prodImageData ?? undefined) : p.imageData,
                   updatedAt: new Date().toISOString(),
                 }
               : p
@@ -273,6 +365,7 @@ export function PartnerPortalPage({
           description: prodDesc,
           unit: prodUnit,
           price: priceNum,
+          imageData: prodImageData ?? undefined,
           available: prodAvailable,
         });
         setProducts((prev) => [created, ...prev]);
@@ -300,6 +393,7 @@ export function PartnerPortalPage({
   };
 
   const handleToggleProductAvailable = async (product: MerchantProduct) => {
+    if (!partner) return;
     setProdBusy(true);
     try {
       const next = !product.available;
@@ -310,9 +404,12 @@ export function PartnerPortalPage({
         unit: product.unit,
         price: product.price,
         available: next,
+        shopPhone: partner.phone,
       });
       setProducts((prev) =>
-        prev.map((p) => (p.id === product.id ? { ...p, available: next } : p))
+        prev.map((p) =>
+          p.id === product.id ? { ...p, available: next, shopPhone: partner.phone.trim() } : p
+        )
       );
     } catch {
       setError('تعذر تحديث حالة توفر الصنف.');
@@ -749,6 +846,52 @@ export function PartnerPortalPage({
                       </label>
                     </div>
 
+                    {/* Optional Product Image */}
+                    <div className="flex flex-wrap items-center gap-3 pt-1">
+                      <label className="inline-flex items-center gap-2 h-10 px-3.5 rounded-lg border border-dashed border-[#0F766E]/50 bg-white hover:bg-[#0F766E]/5 text-xs font-bold text-[#0F766E] cursor-pointer transition-colors">
+                        {prodImageBusy ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <ImagePlus className="w-4 h-4" />
+                        )}
+                        <span>{prodImageData ? 'تغيير صورة الصنف' : 'إضافة صورة للصنف (اختياري)'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="sr-only"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            e.target.value = '';
+                            void handleSelectProductImage(f);
+                          }}
+                        />
+                      </label>
+                      {prodImageData && (
+                        <div className="relative inline-flex items-center gap-2 bg-white border border-[#E5E0D5] rounded-lg p-1.5">
+                          <img
+                            src={prodImageData}
+                            alt="معاينة صورة الصنف"
+                            className="w-12 h-12 rounded-md object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setProdImageData(null);
+                              setProdImageChanged(true);
+                            }}
+                            className="w-7 h-7 rounded-md text-[#B91C1C] hover:bg-red-50 flex items-center justify-center cursor-pointer"
+                            aria-label="إزالة الصورة"
+                            title="إزالة الصورة"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
+                      <span className="text-[11px] text-[#5B6B6D]">
+                        تُضغط الصورة تلقائياً لتظهر بسرعة في معرض التجار.
+                      </span>
+                    </div>
+
                     {prodPrice && Number(prodPrice) > 0 && (
                       <div className="text-xs text-[#5B6B6D] bg-white border border-[#E5E0D5] rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2">
                         <span>
@@ -796,6 +939,32 @@ export function PartnerPortalPage({
                     </div>
                   </form>
 
+                  {outdatedPhoneCount > 0 && (
+                    <div className="p-3.5 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] flex flex-wrap items-center justify-between gap-3 text-xs text-[#92400E]">
+                      <span>
+                        يوجد <strong>{outdatedPhoneCount}</strong> صنف غير مربوط برقم واتساب
+                        المعرض الحالي (<span dir="ltr" className="tabular-nums font-bold">{partner.phone}</span>).
+                        حدّثهم بضغطة واحدة لتصل طلبات العملاء مباشرة لواتساب معرضك.
+                      </span>
+                      <button
+                        type="button"
+                        disabled={syncPhoneBusy}
+                        onClick={() => void handleSyncShopPhone()}
+                        className="h-9 px-3.5 rounded-lg bg-[#B45309] hover:bg-[#92400E] text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                      >
+                        {syncPhoneBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        <span>تحديث رقم الواتساب لكل الأصناف</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {syncPhoneNotice && (
+                    <div className="p-3 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-xs font-bold text-[#065F46] flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>{syncPhoneNotice}</span>
+                    </div>
+                  )}
+
                   {products.length === 0 ? (
                     <div className="text-center py-10 text-sm text-[#5B6B6D] border border-dashed border-[#E5E0D5] rounded-xl">
                       لم تضف أي أصناف بعد. أضف أصنافك وأسعارها لتظهر في صفحة معرض التجار.
@@ -809,7 +978,15 @@ export function PartnerPortalPage({
                             key={p.id}
                             className="border border-[#E5E0D5] rounded-xl p-4 bg-white flex flex-col justify-between gap-3"
                           >
-                            <div>
+                            <div className="flex items-start gap-3">
+                              {p.imageData && (
+                                <img
+                                  src={p.imageData}
+                                  alt={p.title}
+                                  className="w-16 h-16 rounded-xl object-cover border border-[#E5E0D5] shrink-0"
+                                />
+                              )}
+                              <div className="flex-1 min-w-0">
                               <div className="flex items-center justify-between gap-2 mb-1">
                                 <span className="text-[11px] font-bold text-[#0F766E] bg-[#0F766E]/8 px-2 py-0.5 rounded-md">
                                   {p.category}
@@ -830,6 +1007,7 @@ export function PartnerPortalPage({
                               {p.description && (
                                 <p className="text-xs text-[#5B6B6D] mt-1">{p.description}</p>
                               )}
+                              </div>
                             </div>
 
                             <div className="pt-3 border-t border-[#F4F2EC] flex flex-wrap items-center justify-between gap-2">
@@ -905,10 +1083,29 @@ export function PartnerPortalPage({
                                 <span dir="ltr" className="font-bold text-[#0F766E] tabular-nums">
                                   {order.referenceCode}
                                 </span>
+                                {order.invoiceCode && (
+                                  <>
+                                    <span>·</span>
+                                    <span dir="ltr" className="font-bold text-[#0F2A2E] tabular-nums">
+                                      فاتورة: {order.invoiceCode}
+                                    </span>
+                                  </>
+                                )}
                                 <span>·</span>
                                 <span className="font-bold text-[#0F2A2E]">
                                   {STORE_ORDER_STATUS_LABELS[order.status]}
                                 </span>
+                                {order.paymentMethod && (
+                                  <>
+                                    <span>·</span>
+                                    <span className="px-2 py-0.5 rounded-md bg-[#FAF9F6] border border-[#E5E0D5] text-[#0F2A2E] font-bold">
+                                      {STORE_PAYMENT_METHOD_LABELS[order.paymentMethod]}
+                                      {order.paymentMethod !== 'cod' && order.paymentStatus
+                                        ? ` — ${STORE_PAYMENT_STATUS_LABELS[order.paymentStatus]}`
+                                        : ''}
+                                    </span>
+                                  </>
+                                )}
                                 {order.saleRecorded && (
                                   <>
                                     <span>·</span>

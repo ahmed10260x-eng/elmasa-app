@@ -3,14 +3,17 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Eye,
   FileText,
   KeyRound,
   Loader2,
   MessageCircle,
   Pencil,
+  Smartphone,
   Star,
   Store,
   Trash2,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -22,8 +25,11 @@ import {
   PARTNER_SALE_STATUS_LABELS,
   PartnerSale,
   PartnerSaleStatus,
+  PAYMENT_WALLET_NUMBER,
   REGISTRATION_STATUS_LABELS,
   RegistrationStatus,
+  STORE_PAYMENT_METHOD_LABELS,
+  STORE_PAYMENT_STATUS_LABELS,
   StoreOrder,
 } from '../data/services';
 import {
@@ -38,6 +44,9 @@ import {
   createPartnerInFirestore,
   deletePartnerFromFirestore,
   deletePartnerSaleFromFirestore,
+  reviewStoreOrderPayment,
+  syncAllPartnersShopPhonesToProducts,
+  syncPartnerShopPhoneToProducts,
   updatePartnerInFirestore,
   updatePartnerSaleStatusInFirestore,
 } from '../services/requestsApi';
@@ -52,6 +61,7 @@ interface PartnersTabProps {
   isSuperAdmin: boolean;
   onPartnersChanged: (next: Partner[]) => void;
   onPartnerSalesChanged: (next: PartnerSale[]) => void;
+  onStoreOrdersChanged?: (next: StoreOrder[]) => void;
 }
 
 type SaleFilter = 'all' | PartnerSaleStatus;
@@ -72,6 +82,7 @@ export function PartnersTab({
   isSuperAdmin,
   onPartnersChanged,
   onPartnerSalesChanged,
+  onStoreOrdersChanged,
 }: PartnersTabProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [shopName, setShopName] = useState('');
@@ -109,6 +120,97 @@ export function PartnersTab({
 
   const [saleFilter, setSaleFilter] = useState<SaleFilter>('pending_approval');
   const [adminNotes, setAdminNotes] = useState<Record<string, string>>({});
+  const [syncingPhones, setSyncingPhones] = useState(false);
+  const [syncPhonesMsg, setSyncPhonesMsg] = useState<string | null>(null);
+  const [reviewingInvoiceKey, setReviewingInvoiceKey] = useState<string | null>(null);
+  const [previewProofSrc, setPreviewProofSrc] = useState<string | null>(null);
+
+  const electronicOrderGroups = useMemo(() => {
+    const groups = new Map<
+      string,
+      {
+        key: string;
+        invoiceCode?: string;
+        orders: StoreOrder[];
+        totalAmount: number;
+        paymentMethod: 'vodafone_cash' | 'instapay';
+        paymentStatus: NonNullable<StoreOrder['paymentStatus']>;
+        paymentRef?: string;
+        paymentProofData?: string;
+        customerName: string;
+        phone: string;
+      }
+    >();
+    for (const order of storeOrders) {
+      if (order.paymentMethod !== 'vodafone_cash' && order.paymentMethod !== 'instapay') {
+        continue;
+      }
+      const key = order.invoiceCode || order.id;
+      const existing = groups.get(key);
+      if (!existing) {
+        groups.set(key, {
+          key,
+          invoiceCode: order.invoiceCode,
+          orders: [order],
+          totalAmount: order.totalAmount,
+          paymentMethod: order.paymentMethod,
+          paymentStatus: order.paymentStatus ?? 'awaiting_verification',
+          paymentRef: order.paymentRef,
+          paymentProofData: order.paymentProofData,
+          customerName: order.customerName,
+          phone: order.phone,
+        });
+      } else {
+        existing.orders.push(order);
+        existing.totalAmount += order.totalAmount;
+        if (!existing.paymentProofData && order.paymentProofData) {
+          existing.paymentProofData = order.paymentProofData;
+        }
+        if (!existing.paymentRef && order.paymentRef) {
+          existing.paymentRef = order.paymentRef;
+        }
+      }
+    }
+    return Array.from(groups.values());
+  }, [storeOrders]);
+
+  const handleReviewElectronicPayment = async (
+    groupKey: string,
+    orderIds: string[],
+    decision: 'verified' | 'rejected'
+  ) => {
+    setReviewingInvoiceKey(groupKey);
+    try {
+      await reviewStoreOrderPayment(orderIds, decision);
+      if (onStoreOrdersChanged) {
+        const idSet = new Set(orderIds);
+        onStoreOrdersChanged(
+          storeOrders.map((o) =>
+            idSet.has(o.id) ? { ...o, paymentStatus: decision } : o
+          )
+        );
+      }
+    } finally {
+      setReviewingInvoiceKey(null);
+    }
+  };
+
+  const handleSyncAllPhones = async () => {
+    setSyncingPhones(true);
+    setSyncPhonesMsg(null);
+    try {
+      const res = await syncAllPartnersShopPhonesToProducts(partners);
+      setSyncPhonesMsg(
+        res.updatedProducts > 0
+          ? `تم ربط رقم واتساب ${res.syncedPartners} معرض في ${res.updatedProducts} صنف بنجاح.`
+          : 'جميع أصناف المعارض مربوطة بالفعل بأرقام الواتساب المسجّلة.'
+      );
+    } catch {
+      setSyncPhonesMsg('تعذر تحديث بعض الأصناف الآن. حاول مرة أخرى.');
+    } finally {
+      setSyncingPhones(false);
+    }
+  };
 
   const resetForm = () => {
     setEditingId(null);
@@ -205,6 +307,17 @@ export function PartnersTab({
 
       if (editingId) {
         await updatePartnerInFirestore(editingId, payload);
+        if (
+          existing &&
+          (existing.phone !== payload.phone || existing.shopName !== payload.shopName)
+        ) {
+          void syncPartnerShopPhoneToProducts({
+            id: editingId,
+            phone: payload.phone,
+            shopName: payload.shopName,
+            authUid: payload.authUid,
+          }).catch(() => {});
+        }
         onPartnersChanged(
           partners.map((p) => (p.id === editingId ? { ...p, ...payload } : p))
         );
@@ -314,6 +427,12 @@ export function PartnersTab({
         agreementAccepted: partner.agreementAccepted,
       };
       await updatePartnerInFirestore(partner.id, next);
+      void syncPartnerShopPhoneToProducts({
+        id: partner.id,
+        phone: partner.phone,
+        shopName: partner.shopName,
+        authUid: partner.authUid,
+      }).catch(() => {});
       onPartnersChanged(
         partners.map((p) => (p.id === partner.id ? { ...p, ...next } : p))
       );
@@ -490,6 +609,24 @@ export function PartnersTab({
           </div>
         </div>
       </div>
+
+      {partners.length > 0 && (
+        <div className="p-3.5 rounded-xl bg-[#F0F9FF] border border-[#BAE6FD] flex flex-wrap items-center justify-between gap-2.5 text-xs">
+          <span className="text-[#0C4A6E] font-medium">
+            {syncPhonesMsg ??
+              'لضمان وصول طلبات المعرض لرقم واتساب كل معرض المسجّل (وليس واتساب التطبيق)، اربط الأرقام بالأصناف القديمة بضغطة واحدة.'}
+          </span>
+          <button
+            type="button"
+            disabled={syncingPhones}
+            onClick={() => void handleSyncAllPhones()}
+            className="h-9 px-3.5 rounded-lg bg-[#0369A1] hover:bg-[#075985] text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+          >
+            {syncingPhones && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            <span>ربط أرقام واتساب المعارض بالأصناف</span>
+          </button>
+        </div>
+      )}
 
       {credBanner && (
         <div className="p-4 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] space-y-2.5">
@@ -1092,6 +1229,153 @@ export function PartnersTab({
           </div>
         )}
       </div>
+
+      {/* Electronic Storefront Invoice Payments Verification */}
+      {electronicOrderGroups.length > 0 && (
+        <div className="bg-white border border-[#E5E0D5] rounded-2xl p-4 sm:p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Smartphone className="w-5 h-5 text-[#0F766E]" />
+              <div>
+                <h3 className="text-sm sm:text-base font-extrabold text-[#0F2A2E]">
+                  مراجعة مدفوعات فواتير المعرض (فودافون كاش / إنستاباي)
+                </h3>
+                <p className="text-[11px] text-[#5B6B6D]">
+                  التحويلات المستلمة على حساب التطبيق:{' '}
+                  <span dir="ltr" className="font-bold text-[#0F2A2E] tabular-nums">
+                    {PAYMENT_WALLET_NUMBER}
+                  </span>
+                </p>
+              </div>
+            </div>
+            <span className="text-xs font-bold text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] px-2.5 py-1 rounded-lg tabular-nums">
+              {electronicOrderGroups.filter((g) => g.paymentStatus === 'awaiting_verification').length}{' '}
+              بانتظار المراجعة
+            </span>
+          </div>
+
+          <div className="divide-y divide-[#E5E0D5] border border-[#E5E0D5] rounded-xl px-4">
+            {electronicOrderGroups.map((group) => {
+              const isBusy = reviewingInvoiceKey === group.key;
+              const statusTone =
+                group.paymentStatus === 'verified'
+                  ? 'text-[#047857] bg-[#ECFDF5] border-[#A7F3D0]'
+                  : group.paymentStatus === 'rejected'
+                  ? 'text-[#B91C1C] bg-[#FEF2F2] border-[#FECACA]'
+                  : 'text-[#B45309] bg-[#FFFBEB] border-[#FDE68A]';
+              return (
+                <div
+                  key={group.key}
+                  className="py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                >
+                  <div className="space-y-1 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span dir="ltr" className="font-extrabold text-[#0F2A2E] tabular-nums">
+                        {group.invoiceCode || group.orders[0]?.referenceCode}
+                      </span>
+                      <span className="font-bold text-[#0F766E]">
+                        {STORE_PAYMENT_METHOD_LABELS[group.paymentMethod]}
+                      </span>
+                      <span className={`px-2 py-0.5 rounded-md border font-bold ${statusTone}`}>
+                        {STORE_PAYMENT_STATUS_LABELS[group.paymentStatus]}
+                      </span>
+                    </div>
+                    <div className="text-[#5B6B6D]">
+                      العميل: <strong className="text-[#0F2A2E]">{group.customerName}</strong> ·{' '}
+                      <span dir="ltr" className="tabular-nums">{group.phone}</span> ·{' '}
+                      {group.orders.length} صنف · الإجمالي:{' '}
+                      <strong className="text-[#0F2A2E] tabular-nums">
+                        {group.totalAmount.toLocaleString('ar-EG')} ج.م
+                      </strong>
+                    </div>
+                    {group.paymentRef && (
+                      <div className="text-[#5B6B6D]">
+                        الرقم المرجعي: <strong className="text-[#0F2A2E] tabular-nums">{group.paymentRef}</strong>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {group.paymentProofData && (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewProofSrc(group.paymentProofData ?? null)}
+                        className="h-9 px-3 rounded-lg border border-[#E5E0D5] bg-[#FAF9F6] text-xs font-bold text-[#0F2A2E] inline-flex items-center gap-1 cursor-pointer hover:border-[#0F766E]"
+                      >
+                        <Eye className="w-3.5 h-3.5 text-[#0F766E]" />
+                        <span>معاينة الإيصال</span>
+                      </button>
+                    )}
+                    {group.paymentStatus !== 'verified' && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() =>
+                          void handleReviewElectronicPayment(
+                            group.key,
+                            group.orders.map((o) => o.id),
+                            'verified'
+                          )
+                        }
+                        className="h-9 px-3 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        {isBusy ? 'جاري...' : 'اعتماد الدفع'}
+                      </button>
+                    )}
+                    {group.paymentStatus !== 'rejected' && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() =>
+                          void handleReviewElectronicPayment(
+                            group.key,
+                            group.orders.map((o) => o.id),
+                            'rejected'
+                          )
+                        }
+                        className="h-9 px-3 rounded-lg border border-red-200 text-[#B91C1C] hover:bg-red-50 text-xs font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        رفض الإيصال
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {previewProofSrc && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0F2A2E]/70 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setPreviewProofSrc(null)}
+        >
+          <div
+            className="bg-white rounded-2xl p-4 max-w-md w-full space-y-3 border border-[#E5E0D5]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h4 className="text-sm font-extrabold text-[#0F2A2E]">صورة إيصال التحويل</h4>
+              <button
+                type="button"
+                onClick={() => setPreviewProofSrc(null)}
+                className="w-8 h-8 rounded-lg hover:bg-[#F4F2EC] flex items-center justify-center cursor-pointer"
+                aria-label="إغلاق"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <img
+              src={previewProofSrc}
+              alt="إيصال تحويل العميل"
+              className="w-full max-h-[70vh] object-contain rounded-xl border border-[#E5E0D5] bg-[#FAF9F6]"
+            />
+          </div>
+        </div>
+      )}
 
       {agreementPartner && (
         <PartnerContractModal

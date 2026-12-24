@@ -815,18 +815,30 @@ export function TechnicianPortalPage({
                   <Gavel className="w-4 h-4" />
                   سوق الطلبات المتاحة ({openOrders.length})
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('assigned')}
-                  className={`px-4 py-2 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
-                    activeTab === 'assigned'
-                      ? 'border-[#0F766E] text-[#0F766E] bg-[#0F766E]/5'
-                      : 'border-transparent text-[#5B6B6D] hover:text-[#0F2A2E]'
-                  }`}
-                >
-                  <Briefcase className="w-4 h-4" />
-                  طلباتي الموجهة ({orders.length})
-                </button>
+                {(() => {
+                  const newAssignedCount = orders.filter(
+                    (o) => o.status === 'assigned' && !o.acceptedByTech
+                  ).length;
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('assigned')}
+                      className={`px-4 py-2 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+                        activeTab === 'assigned'
+                          ? 'border-[#0F766E] text-[#0F766E] bg-[#0F766E]/5'
+                          : 'border-transparent text-[#5B6B6D] hover:text-[#0F2A2E]'
+                      }`}
+                    >
+                      <Briefcase className="w-4 h-4" />
+                      <span>طلباتي الموجهة ({orders.length})</span>
+                      {newAssignedCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-[#B45309] text-white text-[10px] font-extrabold tabular-nums">
+                          {newAssignedCount} جديد
+                        </span>
+                      )}
+                    </button>
+                  );
+                })()}
                 <button
                   type="button"
                   onClick={() => setActiveTab('reviews')}
@@ -1053,6 +1065,12 @@ export function TechnicianPortalPage({
                                 </p>
                                 {order.notes && (
                                   <p className="text-xs text-[#5B6B6D]">ملاحظات: {order.notes}</p>
+                                )}
+
+                                {!order.acceptedByTech && order.status === 'assigned' && (
+                                  <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-2.5 py-1">
+                                    <span>طلب موجّه لك / عميل قبل عرضك — تواصل معه واضغط «قبول الطلب»</span>
+                                  </div>
                                 )}
 
                                 {order.acceptedByTech && (

@@ -308,7 +308,7 @@ export function AdminDashboardPage({
       if (canOrders && orderList.length > 0) {
         const openOrAssigned = orderList
           .filter((o) => o.status === 'pending' || o.status === 'assigned')
-          .slice(0, 25);
+          .slice(0, 50);
         const bidEntries = await Promise.all(
           openOrAssigned.map(async (o) => {
             try {
@@ -1431,29 +1431,55 @@ export function AdminDashboardPage({
                                 )}
                               </div>
 
-                              {hasAssignedTech && order.assignedTechnicianPhone && (
-                                <a
-                                  href={buildTechnicianDispatchWhatsAppUrl(
-                                    order.assignedTechnicianPhone,
-                                    order.assignedTechnicianName ?? '',
-                                    order
-                                  )}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="h-9 px-3.5 inline-flex items-center justify-center gap-1.5 text-xs font-bold text-white bg-[#0369A1] hover:bg-[#075985] rounded-lg whitespace-nowrap shrink-0"
-                                >
-                                  <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                                  <span>إرسال الطلب للفني</span>
-                                </a>
-                              )}
+                              {(() => {
+                                const assignedTechPhone =
+                                  order.assignedTechnicianPhone ||
+                                  technicians.find((t) => t.id === order.assignedTechnicianId)?.phone ||
+                                  '';
+                                if (!hasAssignedTech || !assignedTechPhone) return null;
+                                return (
+                                  <a
+                                    href={buildTechnicianDispatchWhatsAppUrl(
+                                      assignedTechPhone,
+                                      order.assignedTechnicianName ?? '',
+                                      order
+                                    )}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="h-9 px-3.5 inline-flex items-center justify-center gap-1.5 text-xs font-bold text-white bg-[#0369A1] hover:bg-[#075985] rounded-lg whitespace-nowrap shrink-0"
+                                  >
+                                    <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                                    <span>إرسال الطلب للفني</span>
+                                  </a>
+                                );
+                              })()}
                             </div>
 
                             {/* Incoming / Accepted Technician Bids */}
                             {(() => {
                               const orderBids = bidsByOrderRef[order.referenceCode] ?? [];
                               if (orderBids.length === 0) return null;
+                              const legacyAcceptedBid =
+                                order.status === 'pending'
+                                  ? orderBids.find((b) => b.status === 'accepted')
+                                  : undefined;
                               return (
                                 <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5E0D5] space-y-2">
+                                  {legacyAcceptedBid && (
+                                    <div className="p-2.5 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] flex flex-wrap items-center justify-between gap-2 text-xs text-[#92400E]">
+                                      <span className="font-bold">
+                                        وافق العميل على عرض {legacyAcceptedBid.technicianName} — اضغط لاعتماده وتوجيه الطلب
+                                      </span>
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => void handleApproveBid(order, legacyAcceptedBid)}
+                                        className="h-8 px-3 text-xs font-bold text-white bg-[#B45309] hover:bg-[#92400E] rounded-lg cursor-pointer disabled:opacity-50"
+                                      >
+                                        اعتماد وتوجيه الطلب الآن
+                                      </button>
+                                    </div>
+                                  )}
                                   <div className="text-xs font-extrabold text-[#0F2A2E]">
                                     عروض أسعار الفنيين ({orderBids.length})
                                   </div>
@@ -2068,6 +2094,7 @@ export function AdminDashboardPage({
                   isSuperAdmin={isSuperAdmin}
                   onPartnersChanged={setPartners}
                   onPartnerSalesChanged={setPartnerSales}
+                  onStoreOrdersChanged={setStoreOrders}
                 />
               )}
 

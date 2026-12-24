@@ -18,6 +18,7 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    overflow-x: clip;
     font-family: var(--font-sans);
     background-color: var(--color-canvas);
     color: var(--color-ink);
@@ -25,6 +26,7 @@
 
   body {
     min-height: 100vh;
+    overflow-x: clip;
     background-color: #f4f2ec;
     background-image:
       radial-gradient(at 10% 8%, rgba(15, 118, 110, 0.1) 0px, transparent 50%),

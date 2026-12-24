@@ -143,7 +143,7 @@ export default function App() {
     currentRole?.kind === 'customer' ? currentRole.profile : null;
 
   return (
-    <div className="min-h-screen flex flex-col text-[#0F2A2E]">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip flex flex-col text-[#0F2A2E]">
       <Navbar
         activeView={activeView}
         currentRole={currentRole}

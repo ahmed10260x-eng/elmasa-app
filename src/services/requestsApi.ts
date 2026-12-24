@@ -1,6 +1,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -31,6 +32,7 @@ import {
   CustomerAccount,
   DEFAULT_COMMISSION_RATE,
   DEFAULT_PARTNER_COMMISSION_RATE,
+  generateRefCode,
   GovernorateOption,
   MerchantProduct,
   MerchantReview,
@@ -41,6 +43,7 @@ import {
   PARTNER_AGREEMENT_VERSION,
   PartnerSale,
   PartnerSaleStatus,
+  PAYMENT_WALLET_NUMBER,
   PaymentProofStatus,
   ProductCategory,
   PublicOrder,
@@ -51,9 +54,12 @@ import {
   ServiceRequest,
   STATUS_LABELS,
   STORE_ORDER_STATUS_LABELS,
+  STORE_PAYMENT_METHOD_LABELS,
   StoreOrder,
   StoreOrderStatus,
   StoreOrderTracking,
+  StorePaymentMethod,
+  StorePaymentStatus,
   Technician,
   TechnicianReview,
   WHATSAPP_INTL,
@@ -137,10 +143,22 @@ function toIsoString(val: unknown): string {
   return new Date().toISOString();
 }
 
+function normalizeDigits(input: string): string {
+  return (input || '')
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+}
+
+function normalizePhoneForStorage(phone: string): string {
+  return clamp(normalizeDigits(phone).replace(/[^0-9+\s-]/g, '').trim(), 20);
+}
+
 export function formatEgyptIntl(phone: string): string {
-  const digits = phone.replace(/\D/g, '');
+  let digits = normalizeDigits(phone).replace(/\D/g, '');
+  if (digits.startsWith('0020') && digits.length >= 14) digits = digits.slice(2);
   if (digits.startsWith('20') && digits.length >= 12) return digits;
   if (digits.startsWith('01') && digits.length === 11) return `2${digits}`;
+  if (/^1[0125][0-9]{8}$/.test(digits)) return `20${digits}`;
   return digits;
 }
 
@@ -401,7 +419,7 @@ export async function fetchOrderTracking(
   referenceCode: string
 ): Promise<OrderTrackingInfo | null> {
   const code = referenceCode.trim().toUpperCase();
-  if (!/^MS-[0-9]{4}-[0-9]{4}$/.test(code)) {
+  if (!/^MS-[0-9]{4}-[0-9]{4,8}$/.test(code)) {
     return null;
   }
   const path = `${TRACKING_COLLECTION}/${code}`;
@@ -668,7 +686,7 @@ export async function deleteServiceRequestFromFirestore(
   try {
     const batch = writeBatch(db);
     batch.delete(doc(db, REQUESTS_COLLECTION, id));
-    if (/^MS-[0-9]{4}-[0-9]{4}$/.test(referenceCode)) {
+    if (/^MS-[0-9]{4}-[0-9]{4,8}$/.test(referenceCode)) {
       batch.delete(doc(db, TRACKING_COLLECTION, referenceCode));
       batch.delete(doc(db, PUBLIC_ORDERS_COLLECTION, referenceCode));
     }
@@ -1449,9 +1467,9 @@ export async function createPartnerSale(input: {
   saleAmount: number;
   status?: PartnerSaleStatus;
 }): Promise<PartnerSale> {
-  const randomNum = Math.floor(1000 + Math.random() * 9000);
-  const referenceCode = `PT-${new Date().getFullYear()}-${randomNum}`;
-  const saleId = `ps_${Date.now()}_${randomNum}`;
+  const referenceCode = generateRefCode('PT');
+  const suffix = referenceCode.split('-')[2] ?? String(Math.floor(100000 + Math.random() * 900000));
+  const saleId = `ps_${Date.now()}_${suffix}`;
   const path = `${PARTNER_SALES_COLLECTION}/${saleId}`;
   const amount = Math.max(0, Math.min(10000000, Number(input.saleAmount) || 0));
   const rate = Math.min(50, Math.max(0, input.partner.commissionRate));
@@ -1792,10 +1810,11 @@ export async function fetchOpenPublicOrders(): Promise<PublicOrder[]> {
 
 export async function fetchBidsForOrder(referenceCode: string): Promise<OrderBid[]> {
   const code = referenceCode.trim().toUpperCase();
-  if (!/^MS-[0-9]{4}-[0-9]{4}$/.test(code)) return [];
+  if (!/^MS-[0-9]{4}-[0-9]{4,8}$/.test(code)) return [];
   const path = `${TRACKING_COLLECTION}/${code}/bids`;
   try {
-    const snapshot = await getDocs(collection(db, TRACKING_COLLECTION, code, 'bids'));
+    const q = query(collection(db, TRACKING_COLLECTION, code, 'bids'), limit(50));
+    const snapshot = await getDocs(q);
     const rows = snapshot.docs.map((d) => mapOrderBidDoc(d.id, d.data()));
     return rows.sort((a, b) => a.proposedPrice - b.proposedPrice);
   } catch (error) {
@@ -1883,6 +1902,7 @@ export async function acceptTechnicianBid(input: {
   const code = input.referenceCode.trim().toUpperCase();
   const path = `${TRACKING_COLLECTION}/${code}`;
   try {
+    const agreedPrice = Math.max(1, Number(input.bid.proposedPrice) || 0);
     const batch = writeBatch(db);
     batch.update(doc(db, TRACKING_COLLECTION, code), {
       status: 'assigned' as RequestStatus,
@@ -1890,7 +1910,7 @@ export async function acceptTechnicianBid(input: {
       assignedTechnicianAuthUid: clamp(input.bid.technicianAuthUid, 128),
       assignedTechnicianName: clamp(input.bid.technicianName, 100),
       acceptedBidId: clamp(input.bid.id, 128),
-      agreedPrice: Math.max(1, Number(input.bid.proposedPrice) || 0),
+      agreedPrice,
       updatedAt: serverTimestamp(),
     });
     batch.update(doc(db, TRACKING_COLLECTION, code, 'bids', input.bid.id), {
@@ -1904,6 +1924,16 @@ export async function acceptTechnicianBid(input: {
           updatedAt: serverTimestamp(),
         });
       }
+    }
+    if (input.bid.requestId && /^[a-zA-Z0-9_-]{1,128}$/.test(input.bid.requestId)) {
+      batch.update(doc(db, REQUESTS_COLLECTION, input.bid.requestId), {
+        status: 'assigned' as RequestStatus,
+        assignedTechnicianId: clamp(input.bid.technicianId, 128),
+        assignedTechnicianAuthUid: clamp(input.bid.technicianAuthUid, 128),
+        assignedTechnicianName: clamp(input.bid.technicianName, 100),
+        jobAmount: agreedPrice,
+        updatedAt: serverTimestamp(),
+      });
     }
     const pubRef = doc(db, PUBLIC_ORDERS_COLLECTION, code);
     const pubSnap = await getDoc(pubRef);
@@ -1959,12 +1989,14 @@ function mapMerchantProductDoc(id: string, data: Record<string, unknown>): Merch
     partnerId: String(data.partnerId ?? ''),
     partnerAuthUid: String(data.partnerAuthUid ?? ''),
     shopName: String(data.shopName ?? ''),
+    shopPhone: data.shopPhone ? String(data.shopPhone) : undefined,
     governorate: (data.governorate as GovernorateOption) ?? 'الغربية والدقهلية',
     category: (data.category as ProductCategory) ?? 'أخرى',
     title: String(data.title ?? ''),
     description: String(data.description ?? ''),
     unit: String(data.unit ?? 'قطعة'),
     price: typeof data.price === 'number' ? data.price : 0,
+    imageData: data.imageData ? String(data.imageData) : undefined,
     available: Boolean(data.available),
     createdAt: toIsoString(data.createdAt),
     updatedAt: toIsoString(data.updatedAt),
@@ -1975,9 +2007,11 @@ function mapStoreOrderDoc(id: string, data: Record<string, unknown>): StoreOrder
   return {
     id,
     referenceCode: String(data.referenceCode ?? ''),
+    invoiceCode: data.invoiceCode ? String(data.invoiceCode) : undefined,
     partnerId: String(data.partnerId ?? ''),
     partnerAuthUid: data.partnerAuthUid ? String(data.partnerAuthUid) : undefined,
     shopName: String(data.shopName ?? ''),
+    shopPhone: data.shopPhone ? String(data.shopPhone) : undefined,
     productId: String(data.productId ?? ''),
     productTitle: String(data.productTitle ?? ''),
     unit: String(data.unit ?? 'قطعة'),
@@ -1990,6 +2024,10 @@ function mapStoreOrderDoc(id: string, data: Record<string, unknown>): StoreOrder
     address: String(data.address ?? ''),
     notes: String(data.notes ?? ''),
     customerUid: data.customerUid ? String(data.customerUid) : undefined,
+    paymentMethod: data.paymentMethod ? (data.paymentMethod as StorePaymentMethod) : undefined,
+    paymentStatus: data.paymentStatus ? (data.paymentStatus as StorePaymentStatus) : undefined,
+    paymentRef: data.paymentRef ? String(data.paymentRef) : undefined,
+    paymentProofData: data.paymentProofData ? String(data.paymentProofData) : undefined,
     status: (data.status as StoreOrderStatus) ?? 'new',
     saleRecorded: Boolean(data.saleRecorded),
     createdAt: toIsoString(data.createdAt),
@@ -2047,13 +2085,15 @@ export async function createMerchantProduct(input: {
   description: string;
   unit: string;
   price: number;
+  imageData?: string;
   available?: boolean;
 }): Promise<MerchantProduct> {
   const cleanId = `prd_${Date.now()}_${Math.floor(100 + Math.random() * 900)}`;
   const path = `${MERCHANT_PRODUCTS_COLLECTION}/${cleanId}`;
   const authUid = input.partner.authUid ?? auth.currentUser?.uid ?? '';
   const price = Math.max(1, Math.min(5000000, Math.round(Number(input.price) || 0)));
-  const payload = {
+  const cleanShopPhone = normalizePhoneForStorage(input.partner.phone ?? '');
+  const payload: Record<string, unknown> = {
     partnerId: clamp(input.partner.id, 128),
     partnerAuthUid: clamp(authUid, 128),
     shopName: clamp(input.partner.shopName, 120),
@@ -2067,6 +2107,12 @@ export async function createMerchantProduct(input: {
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+  if (cleanShopPhone.replace(/\D/g, '').length >= 8) {
+    payload.shopPhone = cleanShopPhone;
+  }
+  if (input.imageData && input.imageData.startsWith('data:image/')) {
+    payload.imageData = input.imageData;
+  }
 
   try {
     await setDoc(doc(db, MERCHANT_PRODUCTS_COLLECTION, cleanId), payload);
@@ -2076,16 +2122,18 @@ export async function createMerchantProduct(input: {
 
   return {
     id: cleanId,
-    partnerId: payload.partnerId,
-    partnerAuthUid: payload.partnerAuthUid,
-    shopName: payload.shopName,
-    governorate: payload.governorate,
-    category: payload.category,
-    title: payload.title,
-    description: payload.description,
-    unit: payload.unit,
+    partnerId: payload.partnerId as string,
+    partnerAuthUid: payload.partnerAuthUid as string,
+    shopName: payload.shopName as string,
+    shopPhone: payload.shopPhone ? (payload.shopPhone as string) : undefined,
+    governorate: payload.governorate as GovernorateOption,
+    category: payload.category as ProductCategory,
+    title: payload.title as string,
+    description: payload.description as string,
+    unit: payload.unit as string,
     price,
-    available: payload.available,
+    imageData: payload.imageData ? (payload.imageData as string) : undefined,
+    available: Boolean(payload.available),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
@@ -2100,22 +2148,157 @@ export async function updateMerchantProduct(
     unit: string;
     price: number;
     available: boolean;
+    shopPhone?: string;
+    imageData?: string | null;
   }
 ): Promise<void> {
   const path = `${MERCHANT_PRODUCTS_COLLECTION}/${productId}`;
+  const updatePayload: Record<string, unknown> = {
+    category: patch.category,
+    title: clamp(patch.title, 140),
+    description: clamp(patch.description, 400),
+    unit: clamp(patch.unit, 40) || 'قطعة',
+    price: Math.max(1, Math.min(5000000, Math.round(Number(patch.price) || 0))),
+    available: Boolean(patch.available),
+    updatedAt: serverTimestamp(),
+  };
+  if (patch.shopPhone !== undefined) {
+    const cleanPhone = normalizePhoneForStorage(patch.shopPhone);
+    if (cleanPhone.replace(/\D/g, '').length >= 8) {
+      updatePayload.shopPhone = cleanPhone;
+    }
+  }
+  if (patch.imageData === null) {
+    updatePayload.imageData = deleteField();
+  } else if (patch.imageData && patch.imageData.startsWith('data:image/')) {
+    updatePayload.imageData = patch.imageData;
+  }
   try {
-    await updateDoc(doc(db, MERCHANT_PRODUCTS_COLLECTION, productId), {
-      category: patch.category,
-      title: clamp(patch.title, 140),
-      description: clamp(patch.description, 400),
-      unit: clamp(patch.unit, 40) || 'قطعة',
-      price: Math.max(1, Math.min(5000000, Math.round(Number(patch.price) || 0))),
-      available: Boolean(patch.available),
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(doc(db, MERCHANT_PRODUCTS_COLLECTION, productId), updatePayload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
+}
+
+export async function syncPartnerShopPhoneToProducts(
+  partner: Pick<Partner, 'id' | 'phone' | 'shopName' | 'authUid'>
+): Promise<number> {
+  const cleanPhone = normalizePhoneForStorage(partner.phone ?? '');
+  if (cleanPhone.replace(/\D/g, '').length < 8) return 0;
+  try {
+    const docsToCheck = new Map<string, { ref: ReturnType<typeof doc>; data: Record<string, unknown> }>();
+
+    const byPartnerId = await getDocs(
+      query(
+        collection(db, MERCHANT_PRODUCTS_COLLECTION),
+        where('partnerId', '==', partner.id),
+        limit(150)
+      )
+    );
+    for (const snapDoc of byPartnerId.docs) {
+      docsToCheck.set(snapDoc.id, { ref: snapDoc.ref, data: snapDoc.data() });
+    }
+
+    if (partner.authUid) {
+      const byAuthUid = await getDocs(
+        query(
+          collection(db, MERCHANT_PRODUCTS_COLLECTION),
+          where('partnerAuthUid', '==', partner.authUid),
+          limit(150)
+        )
+      );
+      for (const snapDoc of byAuthUid.docs) {
+        docsToCheck.set(snapDoc.id, { ref: snapDoc.ref, data: snapDoc.data() });
+      }
+    }
+
+    if (docsToCheck.size === 0) return 0;
+    const cleanShopName = clamp(partner.shopName, 120);
+    const batch = writeBatch(db);
+    let count = 0;
+    for (const entry of docsToCheck.values()) {
+      if (entry.data.shopPhone !== cleanPhone || entry.data.shopName !== cleanShopName) {
+        batch.update(entry.ref, {
+          shopPhone: cleanPhone,
+          shopName: cleanShopName,
+          updatedAt: serverTimestamp(),
+        });
+        count += 1;
+      }
+    }
+    if (count > 0) {
+      await batch.commit();
+    }
+    return count;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, MERCHANT_PRODUCTS_COLLECTION);
+  }
+}
+
+export async function syncAllPartnersShopPhonesToProducts(
+  partners: Partner[]
+): Promise<{ updatedProducts: number; syncedPartners: number }> {
+  let updatedProducts = 0;
+  let syncedPartners = 0;
+  for (const partner of partners) {
+    const cleanPhone = normalizePhoneForStorage(partner.phone ?? '');
+    if (cleanPhone.replace(/\D/g, '').length < 8) continue;
+    const count = await syncPartnerShopPhoneToProducts(partner);
+    if (count > 0) {
+      updatedProducts += count;
+      syncedPartners += 1;
+    }
+  }
+  return { updatedProducts, syncedPartners };
+}
+
+export async function compressProductImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('READ_FAILED'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('IMAGE_INVALID'));
+      img.onload = () => {
+        const maxDim = 720;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('CANVAS_FAILED'));
+          return;
+        }
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+
+        let quality = 0.68;
+        let dataUrl = canvas.toDataURL('image/jpeg', quality);
+        while (dataUrl.length > 240000 && quality > 0.35) {
+          quality -= 0.1;
+          dataUrl = canvas.toDataURL('image/jpeg', quality);
+        }
+        if (dataUrl.length > 350000) {
+          reject(new Error('IMAGE_TOO_LARGE'));
+          return;
+        }
+        resolve(dataUrl);
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 export async function deleteMerchantProduct(productId: string): Promise<void> {
@@ -2136,12 +2319,20 @@ export async function createStoreOrder(input: {
   area: string;
   address: string;
   notes: string;
+  invoiceCode?: string;
+  paymentMethod?: StorePaymentMethod;
+  paymentRef?: string;
+  paymentProofData?: string;
 }): Promise<StoreOrder> {
-  const randomNum = Math.floor(1000 + Math.random() * 9000);
-  const referenceCode = `ST-${new Date().getFullYear()}-${randomNum}`;
-  const orderId = `sto_${Date.now()}_${randomNum}`;
+  const referenceCode = generateRefCode('ST');
+  const suffix = referenceCode.split('-')[2] ?? String(Math.floor(100000 + Math.random() * 900000));
+  const orderId = `sto_${Date.now()}_${suffix}`;
   const qty = Math.max(1, Math.min(1000, Math.round(Number(input.quantity) || 1)));
   const totalAmount = Math.round(input.product.price * qty);
+  const cleanShopPhone = normalizePhoneForStorage(input.product.shopPhone ?? '');
+  const paymentMethod: StorePaymentMethod = input.paymentMethod ?? 'cod';
+  const paymentStatus: StorePaymentStatus =
+    paymentMethod === 'cod' ? 'pending' : 'awaiting_verification';
 
   const orderPayload: Record<string, unknown> = {
     referenceCode,
@@ -2159,11 +2350,25 @@ export async function createStoreOrder(input: {
     area: clamp(input.area, 80),
     address: clamp(input.address, 250),
     notes: clamp(input.notes, 400),
+    paymentMethod,
+    paymentStatus,
     status: 'new' as StoreOrderStatus,
     saleRecorded: false,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+  if (input.invoiceCode) {
+    orderPayload.invoiceCode = input.invoiceCode;
+  }
+  if (input.paymentRef && input.paymentRef.trim()) {
+    orderPayload.paymentRef = clamp(input.paymentRef, 80);
+  }
+  if (input.paymentProofData && input.paymentProofData.startsWith('data:image/')) {
+    orderPayload.paymentProofData = input.paymentProofData;
+  }
+  if (cleanShopPhone.replace(/\D/g, '').length >= 8) {
+    orderPayload.shopPhone = cleanShopPhone;
+  }
 
   const currentUid = auth.currentUser?.uid;
   if (currentUid && /^[a-zA-Z0-9_-]{1,128}$/.test(currentUid)) {
@@ -2195,9 +2400,11 @@ export async function createStoreOrder(input: {
   return {
     id: orderId,
     referenceCode,
+    invoiceCode: input.invoiceCode,
     partnerId: orderPayload.partnerId as string,
     partnerAuthUid: orderPayload.partnerAuthUid as string,
     shopName: orderPayload.shopName as string,
+    shopPhone: orderPayload.shopPhone ? (orderPayload.shopPhone as string) : undefined,
     productId: orderPayload.productId as string,
     productTitle: orderPayload.productTitle as string,
     unit: orderPayload.unit as string,
@@ -2210,6 +2417,12 @@ export async function createStoreOrder(input: {
     address: orderPayload.address as string,
     notes: orderPayload.notes as string,
     customerUid: currentUid,
+    paymentMethod,
+    paymentStatus,
+    paymentRef: orderPayload.paymentRef ? (orderPayload.paymentRef as string) : undefined,
+    paymentProofData: orderPayload.paymentProofData
+      ? (orderPayload.paymentProofData as string)
+      : undefined,
     status: 'new',
     saleRecorded: false,
     createdAt: new Date().toISOString(),
@@ -2217,11 +2430,170 @@ export async function createStoreOrder(input: {
   };
 }
 
+// Create multi-item storefront invoice atomically (1 store_order per item sharing invoiceCode)
+export async function createStoreInvoiceOrders(input: {
+  items: Array<{ product: MerchantProduct; quantity: number }>;
+  customerName: string;
+  phone: string;
+  area: string;
+  address: string;
+  notes: string;
+  paymentMethod: StorePaymentMethod;
+  paymentRef?: string;
+  paymentProofData?: string;
+}): Promise<{ invoiceCode: string; orders: StoreOrder[]; grandTotal: number }> {
+  if (input.items.length === 0) {
+    throw new Error('EMPTY_INVOICE');
+  }
+  const invoiceCode = generateRefCode('INV');
+  const paymentStatus: StorePaymentStatus =
+    input.paymentMethod === 'cod' ? 'pending' : 'awaiting_verification';
+  const currentUid = auth.currentUser?.uid;
+  const hasValidUid = Boolean(currentUid && /^[a-zA-Z0-9_-]{1,128}$/.test(currentUid));
+  const cleanPaymentRef = input.paymentRef?.trim() ? clamp(input.paymentRef, 80) : undefined;
+  const proofData =
+    input.paymentProofData && input.paymentProofData.startsWith('data:image/')
+      ? input.paymentProofData
+      : undefined;
+
+  const batch = writeBatch(db);
+  const createdOrders: StoreOrder[] = [];
+  const usedRefs = new Set<string>();
+  const nowIso = new Date().toISOString();
+  const baseTs = Date.now();
+  let grandTotal = 0;
+
+  input.items.forEach((item, idx) => {
+    let referenceCode = generateRefCode('ST');
+    while (usedRefs.has(referenceCode)) {
+      referenceCode = generateRefCode('ST');
+    }
+    usedRefs.add(referenceCode);
+    const suffix = referenceCode.split('-')[2] ?? String(idx);
+    const orderId = `sto_${baseTs}_${idx}_${suffix}`;
+    const qty = Math.max(1, Math.min(1000, Math.round(Number(item.quantity) || 1)));
+    const totalAmount = Math.round(item.product.price * qty);
+    grandTotal += totalAmount;
+    const cleanShopPhone = normalizePhoneForStorage(item.product.shopPhone ?? '');
+
+    const orderPayload: Record<string, unknown> = {
+      referenceCode,
+      invoiceCode,
+      partnerId: clamp(item.product.partnerId, 128),
+      partnerAuthUid: clamp(item.product.partnerAuthUid, 128),
+      shopName: clamp(item.product.shopName, 120),
+      productId: clamp(item.product.id, 128),
+      productTitle: clamp(item.product.title, 140),
+      unit: clamp(item.product.unit, 40),
+      unitPrice: item.product.price,
+      quantity: qty,
+      totalAmount,
+      customerName: clamp(input.customerName, 100),
+      phone: clamp(input.phone, 20),
+      area: clamp(input.area, 80),
+      address: clamp(input.address, 250),
+      notes: clamp(input.notes, 400),
+      paymentMethod: input.paymentMethod,
+      paymentStatus,
+      status: 'new' as StoreOrderStatus,
+      saleRecorded: false,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (cleanPaymentRef) {
+      orderPayload.paymentRef = cleanPaymentRef;
+    }
+    // Attach receipt proof to first order in invoice so Firestore payload stays compact
+    if (idx === 0 && proofData) {
+      orderPayload.paymentProofData = proofData;
+    }
+    if (cleanShopPhone.replace(/\D/g, '').length >= 8) {
+      orderPayload.shopPhone = cleanShopPhone;
+    }
+    if (hasValidUid && currentUid) {
+      orderPayload.customerUid = currentUid;
+    }
+
+    const trackingPayload: Record<string, unknown> = {
+      referenceCode,
+      partnerId: clamp(item.product.partnerId, 128),
+      partnerAuthUid: clamp(item.product.partnerAuthUid, 128),
+      shopName: clamp(item.product.shopName, 120),
+      productTitle: clamp(item.product.title, 140),
+      quantity: qty,
+      totalAmount,
+      status: 'new' as StoreOrderStatus,
+      ratingSubmitted: false,
+      updatedAt: serverTimestamp(),
+    };
+
+    batch.set(doc(db, STORE_ORDERS_COLLECTION, orderId), orderPayload);
+    batch.set(doc(db, STORE_TRACKING_COLLECTION, referenceCode), trackingPayload);
+
+    createdOrders.push({
+      id: orderId,
+      referenceCode,
+      invoiceCode,
+      partnerId: orderPayload.partnerId as string,
+      partnerAuthUid: orderPayload.partnerAuthUid as string,
+      shopName: orderPayload.shopName as string,
+      shopPhone: orderPayload.shopPhone ? (orderPayload.shopPhone as string) : undefined,
+      productId: orderPayload.productId as string,
+      productTitle: orderPayload.productTitle as string,
+      unit: orderPayload.unit as string,
+      unitPrice: item.product.price,
+      quantity: qty,
+      totalAmount,
+      customerName: orderPayload.customerName as string,
+      phone: orderPayload.phone as string,
+      area: orderPayload.area as string,
+      address: orderPayload.address as string,
+      notes: orderPayload.notes as string,
+      customerUid: hasValidUid ? currentUid : undefined,
+      paymentMethod: input.paymentMethod,
+      paymentStatus,
+      paymentRef: cleanPaymentRef,
+      paymentProofData: idx === 0 ? proofData : undefined,
+      status: 'new',
+      saleRecorded: false,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `${STORE_ORDERS_COLLECTION}/${invoiceCode}`);
+  }
+
+  return { invoiceCode, orders: createdOrders, grandTotal };
+}
+
+export async function reviewStoreOrderPayment(
+  orderIds: string[],
+  decision: 'verified' | 'rejected'
+): Promise<void> {
+  if (orderIds.length === 0) return;
+  try {
+    const batch = writeBatch(db);
+    for (const id of orderIds) {
+      batch.update(doc(db, STORE_ORDERS_COLLECTION, id), {
+        paymentStatus: decision,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `${STORE_ORDERS_COLLECTION}/${orderIds[0]}`);
+  }
+}
+
 export async function fetchStoreOrderTracking(
   referenceCode: string
 ): Promise<StoreOrderTracking | null> {
   const code = referenceCode.trim().toUpperCase();
-  if (!/^ST-[0-9]{4}-[0-9]{4}$/.test(code)) return null;
+  if (!/^ST-[0-9]{4}-[0-9]{4,8}$/.test(code)) return null;
   const path = `${STORE_TRACKING_COLLECTION}/${code}`;
   try {
     const snap = await getDoc(doc(db, STORE_TRACKING_COLLECTION, code));
@@ -2376,16 +2748,30 @@ export async function submitMerchantReview(input: {
   }
 }
 
-export function buildStoreOrderWhatsAppUrl(order: StoreOrder): string {
+export function buildStoreOrderWhatsAppUrl(
+  order: StoreOrder,
+  fallbackShopPhone?: string
+): string | null {
+  const rawPhone = normalizePhoneForStorage(order.shopPhone || fallbackShopPhone || '');
+  const digits = formatEgyptIntl(rawPhone);
+  if (digits.length < 10) {
+    // Strictly never redirect storefront orders to the app's own WhatsApp number
+    return null;
+  }
+
   const lines = [
-    'السلام عليكم شركة الماسة للخدمات الفنية،',
+    `السلام عليكم ${order.shopName}،`,
     'أرغب في تأكيد طلب شراء من معرض التجار:',
     '',
+    ...(order.invoiceCode ? [`رقم الفاتورة: ${order.invoiceCode}`] : []),
     `رقم الطلب: ${order.referenceCode}`,
     `المعرض: ${order.shopName}`,
     `الصنف: ${order.productTitle}`,
     `الكمية: ${order.quantity} ${order.unit}`,
     `الإجمالي: ${order.totalAmount.toLocaleString('ar-EG')} ج.م`,
+    ...(order.paymentMethod
+      ? [`طريقة الدفع: ${STORE_PAYMENT_METHOD_LABELS[order.paymentMethod]}`]
+      : []),
     `العميل: ${order.customerName}`,
     `الهاتف: ${order.phone}`,
     `المنطقة: ${order.area}`,
@@ -2394,6 +2780,67 @@ export function buildStoreOrderWhatsAppUrl(order: StoreOrder): string {
   if (order.notes.trim()) {
     lines.push(`ملاحظات: ${order.notes.trim()}`);
   }
+  return `https://wa.me/${digits}?text=${encodeURIComponent(lines.join('\n'))}`;
+}
+
+export function buildShopInvoiceWhatsAppUrl(
+  orders: StoreOrder[],
+  fallbackShopPhone?: string
+): string | null {
+  if (orders.length === 0) return null;
+  const first = orders[0];
+  const rawPhone = normalizePhoneForStorage(first.shopPhone || fallbackShopPhone || '');
+  const digits = formatEgyptIntl(rawPhone);
+  if (digits.length < 10) {
+    // Strictly never redirect storefront orders to the app's own WhatsApp number
+    return null;
+  }
+
+  const shopTotal = orders.reduce((acc, o) => acc + o.totalAmount, 0);
+  const lines = [
+    `السلام عليكم ${first.shopName}،`,
+    'أرغب في تأكيد فاتورة طلبات شراء من معرضكم:',
+    '',
+    ...(first.invoiceCode ? [`رقم الفاتورة: ${first.invoiceCode}`] : []),
+    ...orders.map(
+      (o, i) =>
+        `${i + 1}) ${o.productTitle} — ${o.quantity} ${o.unit} × ${o.unitPrice.toLocaleString('ar-EG')} = ${o.totalAmount.toLocaleString('ar-EG')} ج.م (كود: ${o.referenceCode})`
+    ),
+    '',
+    `إجمالي المعرض: ${shopTotal.toLocaleString('ar-EG')} ج.م`,
+    ...(first.paymentMethod
+      ? [`طريقة الدفع: ${STORE_PAYMENT_METHOD_LABELS[first.paymentMethod]}`]
+      : []),
+    `العميل: ${first.customerName}`,
+    `الهاتف: ${first.phone}`,
+    `المنطقة: ${first.area}`,
+    `العنوان: ${first.address}`,
+  ];
+  if (first.notes.trim()) {
+    lines.push(`ملاحظات: ${first.notes.trim()}`);
+  }
+  return `https://wa.me/${digits}?text=${encodeURIComponent(lines.join('\n'))}`;
+}
+
+// Strictly for sending Vodafone Cash / InstaPay transfer proof to the app's wallet (01097482071)
+export function buildInvoicePaymentProofWhatsAppUrl(input: {
+  invoiceCode: string;
+  totalAmount: number;
+  paymentMethod: Exclude<StorePaymentMethod, 'cod'>;
+  customerName: string;
+  paymentRef?: string;
+}): string {
+  const lines = [
+    'السلام عليكم إدارة الماسة للخدمات الفنية،',
+    `أرفق لكم تأكيد تحويل قيمة فاتورة المعرض عبر ${STORE_PAYMENT_METHOD_LABELS[input.paymentMethod]} على رقم ${PAYMENT_WALLET_NUMBER}:`,
+    '',
+    `رقم الفاتورة: ${input.invoiceCode}`,
+    `العميل: ${input.customerName}`,
+    `الإجمالي المحوّل: ${input.totalAmount.toLocaleString('ar-EG')} ج.م`,
+    ...(input.paymentRef?.trim() ? [`الرقم المرجعي للتحويل: ${input.paymentRef.trim()}`] : []),
+    '',
+    '(سأرفق صورة إيصال التحويل في الرسالة التالية إن وجدت)',
+  ];
   return `https://wa.me/${WHATSAPP_INTL}?text=${encodeURIComponent(lines.join('\n'))}`;
 }
 

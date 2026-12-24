@@ -12,6 +12,7 @@ import {
 import {
   BookingEstimate,
   CustomerAccount,
+  generateRefCode,
   SERVICE_AREAS,
   SERVICES,
   ServiceRequest,
@@ -25,6 +26,7 @@ import {
   buildWhatsAppOrderUrl,
   saveServiceRequestToFirestore,
 } from '../services/requestsApi';
+import { AreaVillageSelect } from './AreaVillageSelect';
 
 interface SimpleBookingPageProps {
   attachedEstimate: BookingEstimate | null;
@@ -123,9 +125,9 @@ export function SimpleBookingPage({
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) return;
 
-    const randomNum = Math.floor(1000 + Math.random() * 9000);
-    const referenceCode = `MS-${new Date().getFullYear()}-${randomNum}`;
-    const docId = `req_${Date.now()}_${randomNum}`;
+    const referenceCode = generateRefCode('MS');
+    const suffix = referenceCode.split('-')[2] ?? String(Math.floor(100000 + Math.random() * 900000));
+    const docId = `req_${Date.now()}_${suffix}`;
 
     setIsSubmitting(true);
     try {
@@ -397,41 +399,28 @@ export function SimpleBookingPage({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label
-                    htmlFor="booking-area"
-                    className="block text-xs font-medium text-[#526163] mb-1"
-                  >
-                    المحافظة / المدينة
-                  </label>
-                  <select
-                    id="booking-area"
-                    value={area}
-                    onChange={(e) => setArea(e.target.value)}
-                    className="w-full h-11 px-3 bg-[#FAF9F6] border border-[#D4D0C7] rounded-xl text-sm text-[#0F2A2E] focus:bg-white focus:border-[#0F766E] cursor-pointer"
-                  >
-                    {SERVICE_AREAS.map((areaName) => (
-                      <option key={areaName} value={areaName}>
-                        {areaName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <div className="space-y-3.5">
+                <AreaVillageSelect
+                  idPrefix="booking-area"
+                  value={area}
+                  onChange={setArea}
+                  labelClassName="block text-xs font-medium text-[#526163] mb-1"
+                  selectClassName="w-full min-w-0 h-11 px-3 bg-[#FAF9F6] border border-[#D4D0C7] rounded-xl text-sm text-[#0F2A2E] focus:bg-white focus:border-[#0F766E] cursor-pointer box-border"
+                />
 
                 <div>
                   <label
                     htmlFor="booking-address"
                     className="block text-xs font-medium text-[#526163] mb-1"
                   >
-                    العنوان المختصر
+                    العنوان بالتفصيل (الشارع / المعلم المميز)
                   </label>
                   <input
                     id="booking-address"
                     type="text"
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
-                    placeholder="اسم الشارع أو الحي"
+                    placeholder="اسم الشارع أو الحي أو أقرب علامة مميزة"
                     className="w-full h-11 px-3.5 bg-[#FAF9F6] border border-[#D4D0C7] rounded-xl text-sm text-[#0F2A2E] focus:bg-white focus:border-[#0F766E]"
                   />
                   {errors.address && (
