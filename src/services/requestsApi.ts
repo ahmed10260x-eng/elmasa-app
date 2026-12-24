@@ -32,6 +32,7 @@ import {
   CustomerAccount,
   DEFAULT_COMMISSION_RATE,
   DEFAULT_PARTNER_COMMISSION_RATE,
+  extractBaseAndMarkup,
   generateRefCode,
   GovernorateOption,
   MerchantProduct,
@@ -613,7 +614,7 @@ export async function assignTechnicianToRequestInFirestore(
   if (typeof agreedPrice === 'number' && agreedPrice > 0) {
     const rate = technician?.commissionRate ?? order.commissionRate ?? DEFAULT_COMMISSION_RATE;
     const clampedRate = Math.min(60, Math.max(0, rate));
-    const share = Math.round(((agreedPrice * clampedRate) / 100) * 100) / 100;
+    const { appShare: share } = extractBaseAndMarkup(agreedPrice, clampedRate);
     reqUpdate.jobAmount = agreedPrice;
     reqUpdate.commissionRate = clampedRate;
     reqUpdate.companyShare = share;
@@ -661,7 +662,7 @@ export async function updateOrderFinancialsInFirestore(
   const path = `${REQUESTS_COLLECTION}/${orderId}`;
   const amount = Math.max(0, Number(input.jobAmount) || 0);
   const rate = Math.min(60, Math.max(0, Number(input.commissionRate) || 0));
-  const companyShare = Math.round(((amount * rate) / 100) * 100) / 100;
+  const { appShare: companyShare } = extractBaseAndMarkup(amount, rate);
 
   try {
     await updateDoc(doc(db, REQUESTS_COLLECTION, orderId), {
@@ -1473,7 +1474,7 @@ export async function createPartnerSale(input: {
   const path = `${PARTNER_SALES_COLLECTION}/${saleId}`;
   const amount = Math.max(0, Math.min(10000000, Number(input.saleAmount) || 0));
   const rate = Math.min(50, Math.max(0, input.partner.commissionRate));
-  const companyShare = Math.round(((amount * rate) / 100) * 100) / 100;
+  const { appShare: companyShare } = extractBaseAndMarkup(amount, rate);
   const status: PartnerSaleStatus = input.status ?? 'pending_approval';
 
   const payload: Record<string, unknown> = {
@@ -1581,7 +1582,7 @@ export async function updatePartnerSaleStatusInFirestore(
   ) {
     const amt = Math.max(0, Math.min(10000000, patch.saleAmount));
     const rate = Math.max(0, Math.min(50, patch.commissionRate));
-    nextShare = Math.round(((amt * rate) / 100) * 100) / 100;
+    nextShare = extractBaseAndMarkup(amt, rate).appShare;
     updatePayload.saleAmount = amt;
     updatePayload.commissionRate = rate;
     updatePayload.companyShare = nextShare;
@@ -2633,8 +2634,10 @@ export async function reviewStoreOrderPayment(
             Math.max(0, partner?.commissionRate ?? DEFAULT_PARTNER_COMMISSION_RATE)
           );
           const saleAmount = Math.max(0, Math.min(10000000, Number(order.totalAmount) || 0));
-          const companyShare = Math.round(((saleAmount * rate) / 100) * 100) / 100;
-          const netToShop = Math.round((saleAmount - companyShare) * 100) / 100;
+          const { baseAmount: netToShop, appShare: companyShare } = extractBaseAndMarkup(
+            saleAmount,
+            rate
+          );
           const methodLabel =
             order.paymentMethod === 'instapay'
               ? 'إنستاباي'
@@ -2647,7 +2650,7 @@ export async function reviewStoreOrderPayment(
             60
           );
           const adminNote = clamp(
-            `تحصيل عبر ${methodLabel} على ${PAYMENT_WALLET_NUMBER} — المستحق للمعرض: ${netToShop.toLocaleString('ar-EG')} ج.م`,
+            `تحصيل عبر ${methodLabel} على ${PAYMENT_WALLET_NUMBER} — المستحق للمعرض (سعره كاملاً): ${netToShop.toLocaleString('ar-EG')} ج.م`,
             250
           );
           const description = clamp(
@@ -3036,7 +3039,7 @@ export async function completeOrderByTechnician(
     typeof order.commissionRate === 'number'
       ? order.commissionRate
       : Math.min(60, Math.max(0, Number(commissionRate) || DEFAULT_COMMISSION_RATE));
-  const companyShare = Math.round(((cleanAmount * cleanRate) / 100) * 100) / 100;
+  const { appShare: companyShare } = extractBaseAndMarkup(cleanAmount, cleanRate);
 
   try {
     const batch = writeBatch(db);

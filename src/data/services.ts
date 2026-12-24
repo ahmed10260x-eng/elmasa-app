@@ -66,6 +66,31 @@ export const DEFAULT_PARTNER_COMMISSION_RATE = 10;
 export const CONTRACT_VERSION = '2026-v1';
 export const PARTNER_AGREEMENT_VERSION = '2026-v1';
 
+/**
+ * Add-on markup pricing model:
+ * Merchants and technicians enter their net price (100% stays with them).
+ * The platform adds `rate%` on top to produce the final customer-facing price.
+ */
+export function calculateCustomerPriceWithMarkup(basePrice: number, rate: number): number {
+  const cleanBase = Math.max(0, Number(basePrice) || 0);
+  const cleanRate = Math.max(0, Number(rate) || 0);
+  return Math.round(cleanBase * (1 + cleanRate / 100));
+}
+
+export function extractBaseAndMarkup(
+  customerTotal: number,
+  rate: number
+): { baseAmount: number; appShare: number } {
+  const cleanTotal = Math.max(0, Number(customerTotal) || 0);
+  const cleanRate = Math.max(0, Number(rate) || 0);
+  if (cleanRate <= 0) {
+    return { baseAmount: cleanTotal, appShare: 0 };
+  }
+  const baseAmount = Math.round((cleanTotal / (1 + cleanRate / 100)) * 100) / 100;
+  const appShare = Math.round((cleanTotal - baseAmount) * 100) / 100;
+  return { baseAmount, appShare };
+}
+
 export type PartnerSaleStatus = 'pending_approval' | 'approved' | 'paid' | 'rejected';
 
 export interface Partner {

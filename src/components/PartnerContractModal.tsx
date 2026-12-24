@@ -138,7 +138,7 @@ export function PartnerContractModal({
               نسخة الاتفاقية: {PARTNER_AGREEMENT_VERSION} · التاريخ: {todayLabel}
             </p>
             <h3 className="font-display text-2xl font-extrabold">
-              اتفاقية شراكة تجارية ونسبة مبيعات
+              اتفاقية شراكة تجارية وإضافة نسبة التطبيق
             </h3>
             <p className="text-sm text-[#4B5D70]">
               شركة الماسة للخدمات الفنية — الغربية والدقهلية
@@ -173,7 +173,7 @@ export function PartnerContractModal({
                 </p>
               )}
               <p className="text-xs text-[#4B5D70]">
-                {party.governorate} · نسبة الشركة من المبيعات: {rate}%
+                {party.governorate} · نسبة التطبيق المضافة فوق سعر المعرض: {rate}%
               </p>
             </div>
           </div>

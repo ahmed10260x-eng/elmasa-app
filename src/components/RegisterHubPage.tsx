@@ -183,7 +183,7 @@ export function RegisterHubPage({
       return;
     }
     if (!prtAccepted) {
-      setPrtError('يجب قراءة والموافقة على اتفاقية الشراكة ونسبة المبيعات.');
+      setPrtError('يجب قراءة والموافقة على اتفاقية الشراكة وإضافة نسبة التطبيق.');
       return;
     }
 
@@ -272,7 +272,7 @@ export function RegisterHubPage({
               {
                 id: 'partner',
                 label: 'معرض / تاجر سباكة',
-                desc: 'شراكة ونسبة مبيعات',
+                desc: 'شراكة وإضافة نسبة فوق السعر',
                 icon: Store,
               },
             ] as const
@@ -684,8 +684,7 @@ export function RegisterHubPage({
                 <div className="p-4 rounded-xl bg-[#FAF9F6] border border-[#E5E0D5] space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs sm:text-sm font-bold text-[#0F2A2E]">
-                      اتفاقية الشراكة ونسبة المبيعات ({DEFAULT_PARTNER_COMMISSION_RATE}%
-                      افتراضياً للشركة)
+                      اتفاقية الشراكة (تُضاف نسبة {DEFAULT_PARTNER_COMMISSION_RATE}% فوق سعر المعرض دون خصم من سعره)
                     </span>
                     <button
                       type="button"

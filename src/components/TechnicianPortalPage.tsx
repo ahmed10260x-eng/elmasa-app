@@ -34,6 +34,8 @@ import {
   resolveAuthEmailForUsername,
 } from '../firebase';
 import {
+  calculateCustomerPriceWithMarkup,
+  extractBaseAndMarkup,
   OrderBid,
   PAYMENT_PROOF_STATUS_LABELS,
   PublicOrder,
@@ -408,8 +410,13 @@ export function TechnicianPortalPage({
 
   const openBidEditor = (po: PublicOrder) => {
     const existing = myBidsMap[po.referenceCode];
+    const rate = profile?.commissionRate ?? 15;
     setActiveBidOrderRef(po.referenceCode);
-    setBidPrice(existing ? String(existing.proposedPrice) : '');
+    setBidPrice(
+      existing
+        ? String(Math.round(extractBaseAndMarkup(existing.proposedPrice, rate).baseAmount * 100) / 100)
+        : ''
+    );
     setBidMessage(existing ? existing.message : '');
     setBidNotice(null);
     setError(null);
@@ -423,6 +430,8 @@ export function TechnicianPortalPage({
       setError('أدخل سعراً مقترحاً صحيحاً.');
       return;
     }
+    const rate = profile.commissionRate ?? 15;
+    const customerFinalPrice = calculateCustomerPriceWithMarkup(priceNum, rate);
     setBidBusy(true);
     setError(null);
     setBidNotice(null);
@@ -431,7 +440,7 @@ export function TechnicianPortalPage({
       const saved = await submitTechnicianBid({
         publicOrder: po,
         technician: profile,
-        proposedPrice: priceNum,
+        proposedPrice: customerFinalPrice,
         message: bidMessage.trim() || 'جاهز للتنفيذ بأعلى جودة والتزام بالموعد.',
         existingBid: existing,
       });
@@ -467,7 +476,7 @@ export function TechnicianPortalPage({
       const share =
         typeof o.companyShare === 'number'
           ? o.companyShare
-          : Math.round(((amt * rate) / 100) * 100) / 100;
+          : extractBaseAndMarkup(amt, rate).appShare;
       totalBilled += amt;
       totalCommission += share;
       if (o.commissionPaid) totalPaid += share;
@@ -491,8 +500,9 @@ export function TechnicianPortalPage({
 
   const commissionRate = profile?.commissionRate ?? 15;
   const bidPriceNum = Number(bidPrice) || 0;
-  const bidAppFee = Math.round(((bidPriceNum * commissionRate) / 100) * 100) / 100;
-  const bidNetEarned = Math.max(0, Math.round((bidPriceNum - bidAppFee) * 100) / 100);
+  const bidCustomerTotal = calculateCustomerPriceWithMarkup(bidPriceNum, commissionRate);
+  const bidAppFee = Math.max(0, Math.round((bidCustomerTotal - bidPriceNum) * 100) / 100);
+  const bidNetEarned = bidPriceNum;
 
   return (
     <main className="flex-1 py-8 sm:py-10 px-4 sm:px-6">
@@ -867,9 +877,8 @@ export function TechnicianPortalPage({
               {activeTab === 'market' && (
                 <div className="space-y-3">
                   <p className="text-xs text-[#5B6B6D]">
-                    تُعرض الطلبات الجديدة بدون بيانات العميل الشخصية حفاظاً على الخصوصية. قدّم
-                    عرض سعرك للتفاوض؛ بعد قبول العميل وتأكيد الإدارة تظهر لك بيانات التواصل
-                    الكاملة. نسبة التطبيق الداخلية ({commissionRate}%).
+                    تُعرض الطلبات الجديدة بدون بيانات العميل الشخصية حفاظاً على الخصوصية. أدخل
+                    صافي سعرك المطلوب وستُضاف نسبة التطبيق ({commissionRate}%) فوق السعر للعميل دون خصم من دخلك.
                   </p>
                   {openOrders.length === 0 ? (
                     <div className="text-center py-10 text-sm text-[#5B6B6D] border border-dashed border-[#E5E0D5] rounded-xl">
@@ -918,22 +927,20 @@ export function TechnicianPortalPage({
                                 {po.notes && (
                                   <p className="text-xs text-[#5B6B6D]">التفاصيل: {po.notes}</p>
                                 )}
-                                {myBid && !isEditing && (
-                                  <div className="mt-2 inline-flex flex-wrap items-center gap-2 text-xs font-bold text-[#047857] bg-[#ECFDF5] border border-[#A7F3D0] rounded-lg px-3 py-1.5">
-                                    <span>
-                                      عرضك الحالي: {myBid.proposedPrice.toLocaleString('ar-EG')} ج.م
-                                    </span>
-                                    <span className="font-normal text-[#065F46]">
-                                      (صافي لك بعد {commissionRate}%:{' '}
-                                      {Math.round(
-                                        (myBid.proposedPrice -
-                                          (myBid.proposedPrice * commissionRate) / 100) *
-                                          100
-                                      ) / 100}{' '}
-                                      ج.م)
-                                    </span>
-                                  </div>
-                                )}
+                                {myBid && !isEditing && (() => {
+                                  const { baseAmount: myNet, appShare: addedFee } =
+                                    extractBaseAndMarkup(myBid.proposedPrice, commissionRate);
+                                  return (
+                                    <div className="mt-2 inline-flex flex-wrap items-center gap-2 text-xs font-bold text-[#047857] bg-[#ECFDF5] border border-[#A7F3D0] rounded-lg px-3 py-1.5 tabular-nums">
+                                      <span>
+                                        صافي سعرك (لك كاملاً): {myNet.toLocaleString('ar-EG')} ج.م
+                                      </span>
+                                      <span className="font-normal text-[#065F46]">
+                                        (المعروض للعميل شامل +{commissionRate}%: {myBid.proposedPrice.toLocaleString('ar-EG')} ج.م · إضافة التطبيق: {addedFee.toLocaleString('ar-EG')} ج.م)
+                                      </span>
+                                    </div>
+                                  );
+                                })()}
                               </div>
 
                               <button
@@ -967,7 +974,7 @@ export function TechnicianPortalPage({
                                     min={1}
                                     value={bidPrice}
                                     onChange={(e) => setBidPrice(e.target.value)}
-                                    placeholder="السعر المقترح (ج.م)"
+                                    placeholder="صافي سعرك المطلوب (ج.م)"
                                     className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm tabular-nums"
                                   />
                                   <input
@@ -981,11 +988,14 @@ export function TechnicianPortalPage({
 
                                 {bidPriceNum > 0 && (
                                   <div className="text-xs bg-white border border-[#E5E0D5] rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 tabular-nums">
-                                    <span className="text-[#B45309] font-semibold">
-                                      حصة التطبيق ({commissionRate}%): {bidAppFee} ج.م
-                                    </span>
                                     <span className="text-[#047857] font-bold">
-                                      صافي أرباحك: {bidNetEarned.toLocaleString('ar-EG')} ج.م
+                                      صافي دخلك (لك كاملاً): {bidNetEarned.toLocaleString('ar-EG')} ج.م
+                                    </span>
+                                    <span className="text-[#B45309] font-semibold">
+                                      إضافة التطبيق ({commissionRate}%): +{bidAppFee.toLocaleString('ar-EG')} ج.م
+                                    </span>
+                                    <span className="text-[#0F2A2E] font-bold">
+                                      السعر المعروض للعميل: {bidCustomerTotal.toLocaleString('ar-EG')} ج.م
                                     </span>
                                   </div>
                                 )}
@@ -1026,16 +1036,12 @@ export function TechnicianPortalPage({
                         const share =
                           typeof order.companyShare === 'number'
                             ? order.companyShare
-                            : Math.round(((amt * rate) / 100) * 100) / 100;
+                            : extractBaseAndMarkup(amt, rate).appShare;
                         const netForTech = Math.max(0, Math.round((amt - share) * 100) / 100);
                         const isCompleting = completingOrderId === order.id;
                         const collectedNum = Number(collectedAmount) || 0;
-                        const collectedShare =
-                          Math.round(((collectedNum * rate) / 100) * 100) / 100;
-                        const collectedNet = Math.max(
-                          0,
-                          Math.round((collectedNum - collectedShare) * 100) / 100
-                        );
+                        const { baseAmount: collectedNet, appShare: collectedShare } =
+                          extractBaseAndMarkup(collectedNum, rate);
                         const proofStatus =
                           order.paymentProofStatus && order.paymentProofStatus !== 'none'
                             ? order.paymentProofStatus
@@ -1210,7 +1216,7 @@ export function TechnicianPortalPage({
                                     إنهاء العمل وتسجيل المبلغ المُحصَّل من العميل
                                   </h5>
                                   <p className="text-xs text-[#5B6B6D]">
-                                    هذا البيان داخلي بينك وبين إدارة الماسة لحساب نسبة التطبيق ({rate}%).
+                                    اكتب إجمالي المبلغ المُحصَّل من العميل (شامل إضافة التطبيق {rate}%) — صافي أجرك يصلك كاملاً دون أي خصم.
                                   </p>
                                 </div>
                                 <div className="flex flex-col sm:flex-row gap-2.5">

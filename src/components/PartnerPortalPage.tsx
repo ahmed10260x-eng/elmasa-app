@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import { auth } from '../firebase';
 import {
+  calculateCustomerPriceWithMarkup,
+  extractBaseAndMarkup,
   MerchantProduct,
   MerchantReview,
   Partner,
@@ -196,8 +198,11 @@ export function PartnerPortalPage({
   }, [authReady, user, loadData]);
 
   const parsedAmount = Math.max(0, Number(saleAmount) || 0);
+  const previewCustomerTotal = partner
+    ? calculateCustomerPriceWithMarkup(parsedAmount, partner.commissionRate)
+    : 0;
   const previewShare = partner
-    ? Math.round(((parsedAmount * partner.commissionRate) / 100) * 100) / 100
+    ? Math.max(0, Math.round((previewCustomerTotal - parsedAmount) * 100) / 100)
     : 0;
 
   const avgRating = useMemo(() => {
@@ -281,11 +286,13 @@ export function PartnerPortalPage({
   };
 
   const handleEditProduct = (product: MerchantProduct) => {
+    const rate = partner?.commissionRate ?? 0;
+    const { baseAmount } = extractBaseAndMarkup(product.price, rate);
     setEditingProductId(product.id);
     setProdTitle(product.title);
     setProdCategory(product.category);
     setProdUnit(product.unit);
-    setProdPrice(String(product.price));
+    setProdPrice(String(Math.round(baseAmount * 100) / 100));
     setProdDesc(product.description);
     setProdAvailable(product.available);
     setProdImageData(product.imageData ?? null);
@@ -326,6 +333,11 @@ export function PartnerPortalPage({
       return;
     }
 
+    const finalCustomerPrice = calculateCustomerPriceWithMarkup(
+      priceNum,
+      partner.commissionRate
+    );
+
     setProdBusy(true);
     try {
       if (editingProductId) {
@@ -334,7 +346,7 @@ export function PartnerPortalPage({
           title: prodTitle,
           description: prodDesc,
           unit: prodUnit,
-          price: priceNum,
+          price: finalCustomerPrice,
           available: prodAvailable,
           shopPhone: partner.phone,
         };
@@ -351,7 +363,7 @@ export function PartnerPortalPage({
                   title: prodTitle.trim(),
                   description: prodDesc.trim(),
                   unit: prodUnit,
-                  price: Math.round(priceNum),
+                  price: finalCustomerPrice,
                   available: prodAvailable,
                   shopPhone: partner.phone.trim(),
                   imageData: prodImageChanged ? (prodImageData ?? undefined) : p.imageData,
@@ -367,7 +379,7 @@ export function PartnerPortalPage({
           title: prodTitle,
           description: prodDesc,
           unit: prodUnit,
-          price: priceNum,
+          price: finalCustomerPrice,
           imageData: prodImageData ?? undefined,
           available: prodAvailable,
         });
@@ -482,7 +494,7 @@ export function PartnerPortalPage({
         invoiceRef: invoiceRef.trim(),
         description: description.trim(),
         saleDate,
-        saleAmount: parsedAmount,
+        saleAmount: previewCustomerTotal,
       });
       setSales((prev) => [created, ...prev]);
       setFormSuccess(created);
@@ -792,7 +804,7 @@ export function PartnerPortalPage({
                         {editingProductId ? 'تعديل صنف بالمعرض' : 'إضافة صنف جديد للبيع'}
                       </h2>
                       <span className="text-xs text-[#5B6B6D]">
-                        يظهر للعملاء بالسعر المحدد فقط دون إظهار نسبة التطبيق ({partner.commissionRate}%)
+                        تُضاف نسبة التطبيق ({partner.commissionRate}%) تلقائياً فوق سعرك الصافي — بدون خصم من المعرض
                       </span>
                     </div>
 
@@ -833,7 +845,7 @@ export function PartnerPortalPage({
                         min={1}
                         value={prodPrice}
                         onChange={(e) => setProdPrice(e.target.value)}
-                        placeholder="سعر البيع (ج.م)"
+                        placeholder="سعر المعرض الصافي (ج.م)"
                         className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm tabular-nums"
                       />
                     </div>
@@ -903,25 +915,33 @@ export function PartnerPortalPage({
                       </span>
                     </div>
 
-                    {prodPrice && Number(prodPrice) > 0 && (
-                      <div className="text-xs text-[#5B6B6D] bg-white border border-[#E5E0D5] rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-                        <span>
-                          السعر المعروض للعميل:{' '}
-                          <strong className="text-[#0F2A2E] tabular-nums">
-                            {Number(prodPrice).toLocaleString('ar-EG')} ج.م
-                          </strong>
-                        </span>
-                        <span className="text-[#B45309] font-semibold tabular-nums">
-                          حصة التطبيق ({partner.commissionRate}%):{' '}
-                          {Math.round(((Number(prodPrice) * partner.commissionRate) / 100) * 100) / 100}{' '}
-                          ج.م · صافي المعرض:{' '}
-                          {Math.round(
-                            (Number(prodPrice) - (Number(prodPrice) * partner.commissionRate) / 100) * 100
-                          ) / 100}{' '}
-                          ج.م
-                        </span>
-                      </div>
-                    )}
+                    {prodPrice && Number(prodPrice) > 0 && (() => {
+                      const base = Number(prodPrice);
+                      const customerFinal = calculateCustomerPriceWithMarkup(
+                        base,
+                        partner.commissionRate
+                      );
+                      const addedFee = Math.max(0, Math.round((customerFinal - base) * 100) / 100);
+                      return (
+                        <div className="text-xs text-[#5B6B6D] bg-white border border-[#E5E0D5] rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 tabular-nums">
+                          <span>
+                            صافي المعرض (لك كاملاً):{' '}
+                            <strong className="text-[#047857]">
+                              {base.toLocaleString('ar-EG')} ج.م
+                            </strong>
+                          </span>
+                          <span className="text-[#B45309] font-semibold">
+                            إضافة التطبيق ({partner.commissionRate}%): +{addedFee.toLocaleString('ar-EG')} ج.م
+                          </span>
+                          <span>
+                            السعر المعروض للعميل:{' '}
+                            <strong className="text-[#0F2A2E]">
+                              {customerFinal.toLocaleString('ar-EG')} ج.م
+                            </strong>
+                          </span>
+                        </div>
+                      );
+                    })()}
 
                     {prodError && (
                       <p role="alert" className="text-xs text-[#B91C1C] font-semibold">
@@ -983,7 +1003,10 @@ export function PartnerPortalPage({
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       {products.map((p) => {
-                        const fee = Math.round(((p.price * partner.commissionRate) / 100) * 100) / 100;
+                        const { baseAmount: shopNet, appShare: fee } = extractBaseAndMarkup(
+                          p.price,
+                          partner.commissionRate
+                        );
                         return (
                           <div
                             key={p.id}
@@ -1027,8 +1050,8 @@ export function PartnerPortalPage({
                                   {p.price.toLocaleString('ar-EG')} ج.م
                                 </span>
                                 <span className="text-[11px] text-[#5B6B6D] mr-1">/{p.unit}</span>
-                                <div className="text-[11px] text-[#B45309]">
-                                  عمولة التطبيق ({partner.commissionRate}%): {fee} ج.م
+                                <div className="text-[11px] text-[#047857] font-semibold">
+                                  صافي المعرض: {shopNet.toLocaleString('ar-EG')} ج.م · إضافة التطبيق ({partner.commissionRate}%): {fee.toLocaleString('ar-EG')} ج.م
                                 </div>
                               </div>
 
@@ -1081,9 +1104,10 @@ export function PartnerPortalPage({
                     <div className="divide-y divide-[#E5E0D5] border border-[#E5E0D5] rounded-xl px-4 bg-white">
                       {storeOrders.map((order) => {
                         const isBusy = busyOrderId === order.id;
-                        const fee =
-                          Math.round(((order.totalAmount * partner.commissionRate) / 100) * 100) /
-                          100;
+                        const { baseAmount: shopNet, appShare: fee } = extractBaseAndMarkup(
+                          order.totalAmount,
+                          partner.commissionRate
+                        );
                         return (
                           <div
                             key={order.id}
@@ -1137,9 +1161,13 @@ export function PartnerPortalPage({
                                 <p className="text-xs text-[#5B6B6D]">ملاحظات: {order.notes}</p>
                               )}
                               <div className="text-xs font-bold tabular-nums text-[#0F2A2E]">
-                                الإجمالي: {order.totalAmount.toLocaleString('ar-EG')} ج.م ·{' '}
+                                الإجمالي للعميل: {order.totalAmount.toLocaleString('ar-EG')} ج.م ·{' '}
+                                <span className="text-[#047857]">
+                                  صافي المعرض: {shopNet.toLocaleString('ar-EG')} ج.م
+                                </span>{' '}
+                                ·{' '}
                                 <span className="text-[#B45309]">
-                                  حصة التطبيق ({partner.commissionRate}%):{' '}
+                                  إضافة التطبيق ({partner.commissionRate}%):{' '}
                                   {fee.toLocaleString('ar-EG')} ج.م
                                 </span>
                               </div>
@@ -1153,7 +1181,7 @@ export function PartnerPortalPage({
                                   onClick={() => void handleConfirmAndRecordSale(order)}
                                   className="h-9 px-3 text-xs font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-lg cursor-pointer disabled:opacity-50"
                                 >
-                                  تأكيد البيع وتسجيل العمولة ({partner.commissionRate}%)
+                                  تأكيد البيع وتسجيل الإضافة ({partner.commissionRate}%)
                                 </button>
                               )}
 
@@ -1246,7 +1274,7 @@ export function PartnerPortalPage({
                         step="0.01"
                         value={saleAmount}
                         onChange={(e) => setSaleAmount(e.target.value)}
-                        placeholder="قيمة البيع (ج.م)"
+                        placeholder="سعر المعرض الصافي (ج.م)"
                         className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm tabular-nums"
                       />
                     </div>
@@ -1260,7 +1288,7 @@ export function PartnerPortalPage({
                         className="sm:col-span-2 h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm"
                       />
                       <div className="text-xs sm:text-sm font-semibold text-[#0F766E] bg-[#0F766E]/8 border border-[#0F766E]/25 rounded-lg px-3 py-2 text-center tabular-nums">
-                        عمولة الشركة: {previewShare.toLocaleString('ar-EG')} ج.م
+                        للعميل: {previewCustomerTotal.toLocaleString('ar-EG')} · إضافة التطبيق: {previewShare.toLocaleString('ar-EG')} ج.م
                       </div>
                     </div>
 

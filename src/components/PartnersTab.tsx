@@ -813,8 +813,12 @@ export function PartnersTab({
                         {sale.saleAmount.toLocaleString('ar-EG')} ج.م
                       </div>
                       <div className="text-xs font-bold text-[#0E7490]">
-                        نسبة الشركة ({sale.commissionRate}%):{' '}
+                        إضافة التطبيق ({sale.commissionRate}%):{' '}
                         {sale.companyShare.toLocaleString('ar-EG')} ج.م
+                      </div>
+                      <div className="text-[11px] font-semibold text-[#047857]">
+                        صافي المعرض كاملاً:{' '}
+                        {Math.max(0, Math.round((sale.saleAmount - sale.companyShare) * 100) / 100).toLocaleString('ar-EG')} ج.م
                       </div>
                     </div>
                   </div>

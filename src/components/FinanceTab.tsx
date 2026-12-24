@@ -3,6 +3,7 @@ import { CheckCircle2, Loader2, MessageCircle, Save, X } from 'lucide-react';
 import {
   DEFAULT_COMMISSION_RATE,
   DEFAULT_PARTNER_COMMISSION_RATE,
+  extractBaseAndMarkup,
   PARTNER_SALE_STATUS_LABELS,
   PartnerSale,
   PAYMENT_PROOF_STATUS_LABELS,
@@ -136,7 +137,7 @@ export function FinanceTab({
     const share =
       typeof order.companyShare === 'number'
         ? order.companyShare
-        : Math.round(((amount * rate) / 100) * 100) / 100;
+        : extractBaseAndMarkup(amount, rate).appShare;
     setProofBusyId(order.id);
     setError(null);
     try {
@@ -171,7 +172,7 @@ export function FinanceTab({
       const share =
         typeof order.companyShare === 'number'
           ? order.companyShare
-          : Math.round(((amount * rate) / 100) * 100) / 100;
+          : extractBaseAndMarkup(amount, rate).appShare;
 
       totalBilled += amount;
       totalCompanyDue += share;
@@ -201,7 +202,7 @@ export function FinanceTab({
         const share =
           typeof order.companyShare === 'number'
             ? order.companyShare
-            : Math.round(((amount * rate) / 100) * 100) / 100;
+            : extractBaseAndMarkup(amount, rate).appShare;
         totalBilled += amount;
         totalCommissionOwed += share;
         if (order.commissionPaid) totalPaid += share;
@@ -345,7 +346,7 @@ export function FinanceTab({
                 </strong>
                 {partnerTotals.netPayableToShops > 0 && (
                   <>
-                    {' · '}المستحق تحويله للمعارض بعد خصم النسبة:{' '}
+                    {' · '}المستحق تحويله للمعارض (السعر الصافي كاملاً):{' '}
                     <strong className="text-[#B45309] tabular-nums">
                       {partnerTotals.netPayableToShops.toLocaleString('ar-EG')} ج.م
                     </strong>
@@ -413,13 +414,13 @@ export function FinanceTab({
                         </strong>
                       </div>
                       <div>
-                        <span className="text-[#5B6B6D]">حصة التطبيق ({sale.commissionRate}%): </span>
+                        <span className="text-[#5B6B6D]">إضافة التطبيق ({sale.commissionRate}%): </span>
                         <strong className="text-[#0F766E]">
                           {sale.companyShare.toLocaleString('ar-EG')} ج.م
                         </strong>
                       </div>
                       <div>
-                        <span className="text-[#5B6B6D]">صافي المعرض: </span>
+                        <span className="text-[#5B6B6D]">صافي المعرض كاملاً: </span>
                         <strong className="text-[#B45309]">
                           {netShop.toLocaleString('ar-EG')} ج.م
                         </strong>
@@ -542,9 +543,8 @@ export function FinanceTab({
               const d = getDraft(order);
               const amountNum = Number(d.jobAmount) || 0;
               const rateNum = Number(d.commissionRate) || 0;
-              const sharePreview =
-                Math.round(((amountNum * rateNum) / 100) * 100) / 100;
-              const techNet = Math.max(0, amountNum - sharePreview);
+              const { baseAmount: techNet, appShare: sharePreview } =
+                extractBaseAndMarkup(amountNum, rateNum);
               const busy = savingId === order.id;
 
               return (

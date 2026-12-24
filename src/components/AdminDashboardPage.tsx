@@ -47,6 +47,7 @@ import {
 import {
   AdminAccount,
   DEFAULT_COMMISSION_RATE,
+  extractBaseAndMarkup,
   GOVERNORATE_OPTIONS,
   GovernorateOption,
   MerchantReview,
@@ -465,7 +466,7 @@ export function AdminDashboardPage({
     setBusyId(order.id);
     setError(null);
     const rate = selectedTech.commissionRate ?? DEFAULT_COMMISSION_RATE;
-    const share = Math.round(((bid.proposedPrice * rate) / 100) * 100) / 100;
+    const { appShare: share } = extractBaseAndMarkup(bid.proposedPrice, rate);
     try {
       await assignTechnicianToRequestInFirestore(
         order,
@@ -1523,44 +1524,57 @@ export function AdminDashboardPage({
                                     عروض أسعار الفنيين ({orderBids.length})
                                   </div>
                                   <div className="space-y-2">
-                                    {orderBids.map((bid) => (
-                                      <div
-                                        key={bid.id}
-                                        className="flex flex-wrap items-center justify-between gap-2 bg-white border border-[#E5E0D5] rounded-lg px-3 py-2 text-xs"
-                                      >
-                                        <div className="space-y-0.5">
-                                          <div className="font-bold text-[#0F2A2E]">
-                                            {bid.technicianName}
-                                            {bid.status === 'accepted' && (
-                                              <span className="text-[#047857] mr-2">
-                                                · اختاره العميل
-                                              </span>
+                                    {orderBids.map((bid) => {
+                                      const bidTech = technicians.find(
+                                        (t) => t.id === bid.technicianId
+                                      );
+                                      const bidRate =
+                                        bidTech?.commissionRate ??
+                                        order.commissionRate ??
+                                        DEFAULT_COMMISSION_RATE;
+                                      const { baseAmount: techNet, appShare: addedFee } =
+                                        extractBaseAndMarkup(bid.proposedPrice, bidRate);
+                                      return (
+                                        <div
+                                          key={bid.id}
+                                          className="flex flex-wrap items-center justify-between gap-2 bg-white border border-[#E5E0D5] rounded-lg px-3 py-2 text-xs"
+                                        >
+                                          <div className="space-y-0.5">
+                                            <div className="font-bold text-[#0F2A2E]">
+                                              {bid.technicianName}
+                                              {bid.status === 'accepted' && (
+                                                <span className="text-[#047857] mr-2">
+                                                  · اختاره العميل
+                                                </span>
+                                              )}
+                                            </div>
+                                            {bid.message && (
+                                              <div className="text-[#5B6B6D]">{bid.message}</div>
                                             )}
                                           </div>
-                                          {bid.message && (
-                                            <div className="text-[#5B6B6D]">{bid.message}</div>
-                                          )}
+                                          <div className="flex flex-wrap items-center gap-2 shrink-0 tabular-nums">
+                                            <span className="font-extrabold text-[#0F766E]">
+                                              للعميل: {bid.proposedPrice.toLocaleString('ar-EG')} ج.م
+                                            </span>
+                                            <span className="text-[#5B6B6D] font-semibold">
+                                              (للفني: {techNet.toLocaleString('ar-EG')} ج.م)
+                                            </span>
+                                            <span className="text-[#B45309] font-semibold">
+                                              (إضافة التطبيق {bidRate}%:{' '}
+                                              {addedFee.toLocaleString('ar-EG')} ج.م)
+                                            </span>
+                                            <button
+                                              type="button"
+                                              disabled={isBusy}
+                                              onClick={() => void handleApproveBid(order, bid)}
+                                              className="h-8 px-3 text-xs font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-lg cursor-pointer disabled:opacity-50"
+                                            >
+                                              اعتماد وتوجيه ({bidRate}%)
+                                            </button>
+                                          </div>
                                         </div>
-                                        <div className="flex items-center gap-2 shrink-0 tabular-nums">
-                                          <span className="font-extrabold text-[#0F766E]">
-                                            {bid.proposedPrice.toLocaleString('ar-EG')} ج.م
-                                          </span>
-                                          <span className="text-[#B45309] font-semibold">
-                                            (عمولة 15%:{' '}
-                                            {Math.round(bid.proposedPrice * 0.15 * 100) / 100}{' '}
-                                            ج.م)
-                                          </span>
-                                          <button
-                                            type="button"
-                                            disabled={isBusy}
-                                            onClick={() => void handleApproveBid(order, bid)}
-                                            className="h-8 px-3 text-xs font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-lg cursor-pointer disabled:opacity-50"
-                                          >
-                                            اعتماد وتوجيه (15%)
-                                          </button>
-                                        </div>
-                                      </div>
-                                    ))}
+                                      );
+                                    })}
                                   </div>
                                 </div>
                               );

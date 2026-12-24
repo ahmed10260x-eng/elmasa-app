@@ -361,8 +361,8 @@ export function TechnicianRegisterPage({
               <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E2E8F0] space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs sm:text-sm font-bold text-[#0B192C]">
-                    عقد العمل والشراكة المالية ({DEFAULT_COMMISSION_RATE}% للشركة ·{' '}
-                    {100 - DEFAULT_COMMISSION_RATE}% للفني)
+                    عقد العمل والشراكة (تُضاف نسبة {DEFAULT_COMMISSION_RATE}% فوق سعر الفني
+                    دون أي خصم من أجره)
                   </div>
                   <button
                     type="button"

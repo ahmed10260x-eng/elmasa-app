@@ -606,7 +606,11 @@ service cloud.firestore {
               incoming().paymentProofStatus in ['awaiting_transfer', 'submitted']) &&
             (!('commissionRate' in incoming().diff(existing()).affectedKeys()) ||
               incoming().commissionRate == 15 ||
-              (('commissionRate' in existing()) && incoming().commissionRate == existing().commissionRate))) ||
+              (('commissionRate' in existing()) && incoming().commissionRate == existing().commissionRate) ||
+              (('assignedTechnicianId' in existing()) &&
+                isValidId(existing().assignedTechnicianId) &&
+                exists(/databases/$(database)/documents/technicians/$(existing().assignedTechnicianId)) &&
+                incoming().commissionRate == get(/databases/$(database)/documents/technicians/$(existing().assignedTechnicianId)).data.commissionRate))) ||
           isCustomerAcceptingValidBid(requestId, existing(), incoming()) ||
           (isOwnerOfRecord(existing()) &&
             existing().status == 'pending' &&
@@ -738,7 +742,13 @@ service cloud.firestore {
           (existing().status == 'pending' &&
             incoming().status == 'assigned' &&
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
-            getAfter(/databases/$(database)/documents/order_tracking/$(referenceCode)).data.status == 'assigned')
+            getAfter(/databases/$(database)/documents/order_tracking/$(referenceCode)).data.status == 'assigned') ||
+          (isSignedIn() &&
+            exists(/databases/$(database)/documents/order_tracking/$(referenceCode)) &&
+            incoming().status in ['assigned', 'confirmed', 'completed'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+            isAssignedTech(get(/databases/$(database)/documents/order_tracking/$(referenceCode)).data) &&
+            getAfter(/databases/$(database)/documents/order_tracking/$(referenceCode)).data.status == incoming().status)
         );
 
       allow delete: if isValidRefCode(referenceCode) && canManageOrders();

@@ -168,7 +168,7 @@ export function ContractModal({ isOpen, party, onClose }: ContractModalProps) {
                 </p>
               )}
               <p className="text-xs text-[#526071]">
-                {party.specialty} · {party.governorate} · نسبة الشركة: {rate}%
+                {party.specialty} · {party.governorate} · نسبة التطبيق المضافة: {rate}%
               </p>
             </div>
           </div>
