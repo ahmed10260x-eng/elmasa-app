@@ -174,22 +174,51 @@ export function PartnersTab({
     return Array.from(groups.values());
   }, [storeOrders]);
 
+  const [paymentFeedback, setPaymentFeedback] = useState<string | null>(null);
+
   const handleReviewElectronicPayment = async (
     groupKey: string,
     orderIds: string[],
     decision: 'verified' | 'rejected'
   ) => {
     setReviewingInvoiceKey(groupKey);
+    setPaymentFeedback(null);
     try {
-      await reviewStoreOrderPayment(orderIds, decision);
+      const result = await reviewStoreOrderPayment(orderIds, decision, {
+        orders: storeOrders,
+        partners,
+        existingSales: partnerSales,
+        recordSales: decision === 'verified',
+      });
       if (onStoreOrdersChanged) {
         const idSet = new Set(orderIds);
+        const recordedSet = new Set(result.recordedOrderIds);
         onStoreOrdersChanged(
-          storeOrders.map((o) =>
-            idSet.has(o.id) ? { ...o, paymentStatus: decision } : o
-          )
+          storeOrders.map((o) => {
+            if (!idSet.has(o.id)) return o;
+            const recorded = recordedSet.has(o.id);
+            return {
+              ...o,
+              paymentStatus: decision,
+              saleRecorded: recorded ? true : o.saleRecorded,
+              status: recorded && o.status === 'new' ? 'confirmed' : o.status,
+            };
+          })
         );
       }
+      if (result.createdSales.length > 0) {
+        onPartnerSalesChanged([...result.createdSales, ...partnerSales]);
+        const addedShare = result.createdSales.reduce((acc, s) => acc + s.companyShare, 0);
+        setPaymentFeedback(
+          `تم اعتماد الدفع وترحيل ${result.createdSales.length} بند إلى المالية والنسب (حصة التطبيق المحصّلة: ${addedShare.toLocaleString('ar-EG')} ج.م).`
+        );
+      } else if (decision === 'verified') {
+        setPaymentFeedback('تم اعتماد الدفع بنجاح (العملية مسجلة مسبقاً في المالية والنسب).');
+      } else {
+        setPaymentFeedback('تم تحديث حالة الإيصال إلى مرفوض.');
+      }
+    } catch {
+      setPaymentFeedback('تعذر تحديث حالة الدفع أو ترحيل النسبة. حاول مرة أخرى.');
     } finally {
       setReviewingInvoiceKey(null);
     }
@@ -1254,9 +1283,19 @@ export function PartnersTab({
             </span>
           </div>
 
+          {paymentFeedback && (
+            <div className="text-xs font-bold text-[#047857] bg-[#ECFDF5] border border-[#A7F3D0] rounded-xl px-3.5 py-2.5">
+              {paymentFeedback}
+            </div>
+          )}
+
           <div className="divide-y divide-[#E5E0D5] border border-[#E5E0D5] rounded-xl px-4">
             {electronicOrderGroups.map((group) => {
               const isBusy = reviewingInvoiceKey === group.key;
+              const unrecordedCount = group.orders.filter(
+                (o) => !o.saleRecorded && o.status !== 'cancelled'
+              ).length;
+              const allRecorded = unrecordedCount === 0;
               const statusTone =
                 group.paymentStatus === 'verified'
                   ? 'text-[#047857] bg-[#ECFDF5] border-[#A7F3D0]'
@@ -1279,6 +1318,16 @@ export function PartnersTab({
                       <span className={`px-2 py-0.5 rounded-md border font-bold ${statusTone}`}>
                         {STORE_PAYMENT_STATUS_LABELS[group.paymentStatus]}
                       </span>
+                      {group.paymentStatus === 'verified' && allRecorded && (
+                        <span className="px-2 py-0.5 rounded-md bg-[#0F766E]/10 text-[#0F766E] font-bold">
+                          تم الترحيل للمالية والنسب
+                        </span>
+                      )}
+                      {group.paymentStatus === 'verified' && !allRecorded && (
+                        <span className="px-2 py-0.5 rounded-md bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A] font-bold">
+                          لم يُرحّل بعد للمالية
+                        </span>
+                      )}
                     </div>
                     <div className="text-[#5B6B6D]">
                       العميل: <strong className="text-[#0F2A2E]">{group.customerName}</strong> ·{' '}
@@ -1304,6 +1353,22 @@ export function PartnersTab({
                       >
                         <Eye className="w-3.5 h-3.5 text-[#0F766E]" />
                         <span>معاينة الإيصال</span>
+                      </button>
+                    )}
+                    {group.paymentStatus === 'verified' && !allRecorded && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() =>
+                          void handleReviewElectronicPayment(
+                            group.key,
+                            group.orders.map((o) => o.id),
+                            'verified'
+                          )
+                        }
+                        className="h-9 px-3 rounded-lg bg-[#B45309] hover:bg-[#92400E] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        {isBusy ? 'جاري...' : 'ترحيل للمالية والنسب'}
                       </button>
                     )}
                     {group.paymentStatus !== 'verified' && (

@@ -2102,6 +2102,8 @@ export function AdminDashboardPage({
                 <FinanceTab
                   orders={orders}
                   technicians={technicians}
+                  partnerSales={partnerSales}
+                  storeOrders={storeOrders}
                   onOrderFinancialUpdated={handleOrderFinancialUpdated}
                 />
               )}

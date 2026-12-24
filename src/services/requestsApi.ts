@@ -2572,21 +2572,143 @@ export async function createStoreInvoiceOrders(input: {
 
 export async function reviewStoreOrderPayment(
   orderIds: string[],
-  decision: 'verified' | 'rejected'
-): Promise<void> {
-  if (orderIds.length === 0) return;
+  decision: 'verified' | 'rejected',
+  options?: {
+    orders?: StoreOrder[];
+    partners?: Partner[];
+    existingSales?: PartnerSale[];
+    recordSales?: boolean;
+  }
+): Promise<{ createdSales: PartnerSale[]; recordedOrderIds: string[] }> {
+  if (orderIds.length === 0) {
+    return { createdSales: [], recordedOrderIds: [] };
+  }
+  const createdSales: PartnerSale[] = [];
+  const recordedOrderIds: string[] = [];
+
   try {
     const batch = writeBatch(db);
+    const shouldRecordSales = decision === 'verified' && options?.recordSales !== false;
+    const orderById = new Map((options?.orders ?? []).map((o) => [o.id, o]));
+    const partnerById = new Map((options?.partners ?? []).map((p) => [p.id, p]));
+    const existingSaleIds = new Set((options?.existingSales ?? []).map((s) => s.id));
+    const existingInvoiceRefs = new Set(
+      (options?.existingSales ?? [])
+        .map((s) => (s.invoiceRef ?? '').trim())
+        .filter(Boolean)
+    );
+    const todayStr = new Date().toISOString().slice(0, 10);
+
     for (const id of orderIds) {
-      batch.update(doc(db, STORE_ORDERS_COLLECTION, id), {
+      const order = orderById.get(id);
+      const orderUpdate: Record<string, unknown> = {
         paymentStatus: decision,
         updatedAt: serverTimestamp(),
-      });
+      };
+
+      if (shouldRecordSales && order && order.status !== 'cancelled') {
+        const deterministicSaleId = `ps_sto_${order.id}`;
+        const alreadyInSales =
+          order.saleRecorded ||
+          existingSaleIds.has(deterministicSaleId) ||
+          Array.from(existingInvoiceRefs).some((ref) => ref.includes(order.referenceCode));
+
+        if (!alreadyInSales) {
+          const partner = partnerById.get(order.partnerId);
+          const rate = Math.min(
+            50,
+            Math.max(0, partner?.commissionRate ?? DEFAULT_PARTNER_COMMISSION_RATE)
+          );
+          const saleAmount = Math.max(0, Math.min(10000000, Number(order.totalAmount) || 0));
+          const companyShare = Math.round(((saleAmount * rate) / 100) * 100) / 100;
+          const netToShop = Math.round((saleAmount - companyShare) * 100) / 100;
+          const methodLabel =
+            order.paymentMethod === 'instapay'
+              ? 'إنستاباي'
+              : order.paymentMethod === 'vodafone_cash'
+              ? 'فودافون كاش'
+              : 'دفع إلكتروني';
+          const referenceCode = generateRefCode('PT');
+          const invoiceRef = clamp(
+            order.invoiceCode ? `${order.invoiceCode}/${order.referenceCode}` : order.referenceCode,
+            60
+          );
+          const adminNote = clamp(
+            `تحصيل عبر ${methodLabel} على ${PAYMENT_WALLET_NUMBER} — المستحق للمعرض: ${netToShop.toLocaleString('ar-EG')} ج.م`,
+            250
+          );
+          const description = clamp(
+            `${order.productTitle} × ${order.quantity} ${order.unit} (${methodLabel})`,
+            400
+          );
+          const ownerName = clamp(partner?.ownerName || order.shopName || 'المعرض', 100);
+          const partnerAuthUid = partner?.authUid || order.partnerAuthUid;
+
+          const salePayload: Record<string, unknown> = {
+            referenceCode,
+            partnerId: clamp(order.partnerId, 128),
+            shopName: clamp(partner?.shopName || order.shopName, 120),
+            ownerName,
+            customerName: clamp(order.customerName, 100),
+            invoiceRef,
+            description,
+            saleDate: todayStr,
+            saleAmount,
+            commissionRate: rate,
+            companyShare,
+            status: 'paid' as PartnerSaleStatus,
+            adminNote,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          };
+          if (partnerAuthUid && partnerAuthUid.trim().length > 0) {
+            salePayload.partnerAuthUid = clamp(partnerAuthUid, 128);
+          }
+
+          batch.set(doc(db, PARTNER_SALES_COLLECTION, deterministicSaleId), salePayload);
+          existingSaleIds.add(deterministicSaleId);
+          existingInvoiceRefs.add(invoiceRef);
+
+          createdSales.push({
+            id: deterministicSaleId,
+            referenceCode,
+            partnerId: salePayload.partnerId as string,
+            partnerAuthUid: salePayload.partnerAuthUid as string | undefined,
+            shopName: salePayload.shopName as string,
+            ownerName,
+            customerName: salePayload.customerName as string,
+            invoiceRef,
+            description,
+            saleDate: todayStr,
+            saleAmount,
+            commissionRate: rate,
+            companyShare,
+            status: 'paid',
+            adminNote,
+            createdAt: new Date().toISOString(),
+          });
+        }
+
+        orderUpdate.saleRecorded = true;
+        recordedOrderIds.push(order.id);
+        if (order.status === 'new') {
+          orderUpdate.status = 'confirmed' as StoreOrderStatus;
+          batch.update(doc(db, STORE_TRACKING_COLLECTION, order.referenceCode), {
+            status: 'confirmed' as StoreOrderStatus,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+
+      batch.update(doc(db, STORE_ORDERS_COLLECTION, id), orderUpdate);
     }
+
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${STORE_ORDERS_COLLECTION}/${orderIds[0]}`);
   }
+
+  return { createdSales, recordedOrderIds };
 }
 
 export async function fetchStoreOrderTracking(
