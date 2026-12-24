@@ -337,7 +337,7 @@ service cloud.firestore {
         data.area is string && data.area.size() >= 2 && data.area.size() <= 80 &&
         data.address is string && data.address.size() >= 4 && data.address.size() <= 250 &&
         data.notes is string && data.notes.size() <= 400 &&
-        (!('customerUid' in data) || (isSignedIn() && data.customerUid == request.auth.uid)) &&
+        (!('customerUid' in data) || isValidId(data.customerUid)) &&
         (!('paymentMethod' in data) || data.paymentMethod in ['cod', 'vodafone_cash', 'instapay']) &&
         (!('paymentStatus' in data) || data.paymentStatus in ['pending', 'awaiting_verification', 'verified', 'rejected']) &&
         (!('paymentRef' in data) || (data.paymentRef is string && data.paymentRef.size() <= 80)) &&
@@ -803,10 +803,11 @@ service cloud.firestore {
         incoming().partnerId == existing().partnerId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
+        (!('customerUid' in existing()) ? !('customerUid' in incoming()) : incoming().customerUid == existing().customerUid) &&
         (
           canManagePartners() ||
           (canManageFinance() &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'updatedAt'])) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'saleRecorded', 'status', 'updatedAt'])) ||
           (isSignedIn() &&
             ('partnerAuthUid' in existing()) &&
             existing().partnerAuthUid == request.auth.uid &&
@@ -833,7 +834,7 @@ service cloud.firestore {
         incoming().partnerId == existing().partnerId &&
         incoming().updatedAt == request.time &&
         (
-          (canManagePartners() &&
+          ((canManagePartners() || canManageFinance()) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
           (isSignedIn() &&
             ('partnerAuthUid' in existing()) &&
@@ -962,6 +963,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         (
           canManagePartners() ||
+          canManageFinance() ||
           (isSignedIn() &&
             incoming().status == 'pending_approval' &&
             incoming().partnerAuthUid == request.auth.uid &&

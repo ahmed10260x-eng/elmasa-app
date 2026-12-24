@@ -218,8 +218,15 @@ export function PartnersTab({
       } else {
         setPaymentFeedback('تم تحديث حالة الإيصال إلى مرفوض.');
       }
-    } catch {
-      setPaymentFeedback('تعذر تحديث حالة الدفع أو ترحيل النسبة. حاول مرة أخرى.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('insufficient')) {
+        setPaymentFeedback(
+          'رفضت قاعدة البيانات العملية بسبب الصلاحيات. تأكد من صلاحية المعارض/المالية أو أعد تسجيل الدخول.'
+        );
+      } else {
+        setPaymentFeedback('تعذر تحديث حالة الدفع أو ترحيل النسبة. حاول مرة أخرى.');
+      }
     } finally {
       setReviewingInvoiceKey(null);
     }

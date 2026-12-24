@@ -2608,10 +2608,23 @@ export async function reviewStoreOrderPayment(
 
       if (shouldRecordSales && order && order.status !== 'cancelled') {
         const deterministicSaleId = `ps_sto_${order.id}`;
-        const alreadyInSales =
+        const saleRef = doc(db, PARTNER_SALES_COLLECTION, deterministicSaleId);
+        let alreadyInSales =
           order.saleRecorded ||
           existingSaleIds.has(deterministicSaleId) ||
           Array.from(existingInvoiceRefs).some((ref) => ref.includes(order.referenceCode));
+
+        if (!alreadyInSales) {
+          try {
+            const existingSnap = await getDoc(saleRef);
+            if (existingSnap.exists()) {
+              alreadyInSales = true;
+              existingSaleIds.add(deterministicSaleId);
+            }
+          } catch {
+            // Proceed to create if get check is unavailable
+          }
+        }
 
         if (!alreadyInSales) {
           const partner = partnerById.get(order.partnerId);
@@ -2641,15 +2654,20 @@ export async function reviewStoreOrderPayment(
             `${order.productTitle} × ${order.quantity} ${order.unit} (${methodLabel})`,
             400
           );
-          const ownerName = clamp(partner?.ownerName || order.shopName || 'المعرض', 100);
+          const rawShopName = clamp(partner?.shopName || order.shopName || 'المعرض', 120);
+          const shopName = rawShopName.length >= 2 ? rawShopName : 'المعرض';
+          const rawOwnerName = clamp(partner?.ownerName || shopName, 100);
+          const ownerName = rawOwnerName.length >= 2 ? rawOwnerName : 'المعرض';
+          const rawCustomerName = clamp(order.customerName || 'عميل', 100);
+          const customerName = rawCustomerName.length >= 2 ? rawCustomerName : 'عميل';
           const partnerAuthUid = partner?.authUid || order.partnerAuthUid;
 
           const salePayload: Record<string, unknown> = {
             referenceCode,
             partnerId: clamp(order.partnerId, 128),
-            shopName: clamp(partner?.shopName || order.shopName, 120),
+            shopName,
             ownerName,
-            customerName: clamp(order.customerName, 100),
+            customerName,
             invoiceRef,
             description,
             saleDate: todayStr,
@@ -2665,7 +2683,7 @@ export async function reviewStoreOrderPayment(
             salePayload.partnerAuthUid = clamp(partnerAuthUid, 128);
           }
 
-          batch.set(doc(db, PARTNER_SALES_COLLECTION, deterministicSaleId), salePayload);
+          batch.set(saleRef, salePayload);
           existingSaleIds.add(deterministicSaleId);
           existingInvoiceRefs.add(invoiceRef);
 
@@ -2674,9 +2692,9 @@ export async function reviewStoreOrderPayment(
             referenceCode,
             partnerId: salePayload.partnerId as string,
             partnerAuthUid: salePayload.partnerAuthUid as string | undefined,
-            shopName: salePayload.shopName as string,
+            shopName,
             ownerName,
-            customerName: salePayload.customerName as string,
+            customerName,
             invoiceRef,
             description,
             saleDate: todayStr,
@@ -2693,10 +2711,18 @@ export async function reviewStoreOrderPayment(
         recordedOrderIds.push(order.id);
         if (order.status === 'new') {
           orderUpdate.status = 'confirmed' as StoreOrderStatus;
-          batch.update(doc(db, STORE_TRACKING_COLLECTION, order.referenceCode), {
-            status: 'confirmed' as StoreOrderStatus,
-            updatedAt: serverTimestamp(),
-          });
+          const trackingRef = doc(db, STORE_TRACKING_COLLECTION, order.referenceCode);
+          try {
+            const trackingSnap = await getDoc(trackingRef);
+            if (trackingSnap.exists()) {
+              batch.update(trackingRef, {
+                status: 'confirmed' as StoreOrderStatus,
+                updatedAt: serverTimestamp(),
+              });
+            }
+          } catch {
+            // Skip tracking update if unreachable so sale recording still succeeds
+          }
         }
       }
 
