@@ -17,7 +17,7 @@ import {
   isValidUsernameFormat,
   mapAuthErrorMessage,
   normalizeUsername,
-  usernameToAuthEmail,
+  resolveAuthEmailForUsername,
 } from '../firebase';
 import {
   DEFAULT_PARTNER_COMMISSION_RATE,
@@ -122,9 +122,10 @@ export function RegisterHubPage({
 
     setCustBusy(true);
     try {
+      const authEmail = await resolveAuthEmailForUsername(cleanUser);
       const credential = await createUserWithEmailAndPassword(
         auth,
-        usernameToAuthEmail(cleanUser),
+        authEmail,
         custPassword
       );
       await createCustomerAccountInFirestore({
@@ -188,9 +189,10 @@ export function RegisterHubPage({
 
     setPrtBusy(true);
     try {
+      const authEmail = await resolveAuthEmailForUsername(cleanUser);
       const credential = await createUserWithEmailAndPassword(
         auth,
-        usernameToAuthEmail(cleanUser),
+        authEmail,
         prtPassword
       );
       await registerPartnerApplicant({

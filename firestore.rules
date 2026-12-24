@@ -1075,5 +1075,22 @@ service cloud.firestore {
         isSuperAdmin() &&
         (isOwnerEmail() || existing().role == 'sub_admin');
     }
+
+    match /username_slots/{username} {
+      // Non-PII alias version counter so deleted usernames can be safely reused
+      allow get: if isValidUsername(username);
+      allow list: if false;
+
+      allow create, update: if isValidUsername(username) &&
+        isAdmin() &&
+        incoming().keys().hasAll(['slot', 'updatedAt']) &&
+        incoming().keys().hasOnly(['slot', 'updatedAt']) &&
+        incoming().slot is int &&
+        incoming().slot >= 1 &&
+        incoming().slot <= 100 &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if isValidUsername(username) && isSuperAdmin();
+    }
   }
 }

@@ -13,7 +13,7 @@ import {
   isValidUsernameFormat,
   mapAuthErrorMessage,
   normalizeUsername,
-  usernameToAuthEmail,
+  resolveAuthEmailForUsername,
 } from '../firebase';
 import {
   DEFAULT_COMMISSION_RATE,
@@ -89,9 +89,10 @@ export function TechnicianRegisterPage({
 
     setSubmitting(true);
     try {
+      const authEmail = await resolveAuthEmailForUsername(cleanUser);
       const credential = await createUserWithEmailAndPassword(
         auth,
-        usernameToAuthEmail(cleanUser),
+        authEmail,
         password
       );
       await registerTechnicianApplicant({

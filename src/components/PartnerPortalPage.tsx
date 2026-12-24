@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   FileText,
   ImagePlus,
+  KeyRound,
   Loader2,
   LogOut,
   MessageCircle,
@@ -55,6 +56,7 @@ import {
   updateStoreOrderStatus,
 } from '../services/requestsApi';
 import { PartnerContractModal } from './PartnerContractModal';
+import { ChangePasswordModal } from './ChangePasswordModal';
 
 interface PartnerPortalPageProps {
   onOpenLogin: () => void;
@@ -88,6 +90,7 @@ export function PartnerPortalPage({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showAgreement, setShowAgreement] = useState(false);
+  const [showChangePassword, setShowChangePassword] = useState(false);
 
   // Product form
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
@@ -669,6 +672,14 @@ export function PartnerPortalPage({
                     className="h-9 px-3 inline-flex items-center justify-center rounded-lg border border-[#E5E0D5] text-[#0F2A2E] hover:bg-[#F4F2EC] cursor-pointer"
                   >
                     <RefreshCw className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowChangePassword(true)}
+                    className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#0F766E] border border-[#0F766E]/25 hover:bg-[#0F766E]/8 rounded-lg cursor-pointer"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>تغيير كلمة المرور</span>
                   </button>
                   <button
                     type="button"
@@ -1405,6 +1416,10 @@ export function PartnerPortalPage({
           onClose={() => setShowAgreement(false)}
         />
       )}
+      <ChangePasswordModal
+        isOpen={showChangePassword}
+        onClose={() => setShowChangePassword(false)}
+      />
     </main>
   );
 }

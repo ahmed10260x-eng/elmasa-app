@@ -17,6 +17,7 @@ import {
   AdminRole,
 } from '../data/services';
 import {
+  bumpUsernameSlot,
   DEFAULT_ADMIN_USERNAME,
   isValidUsernameFormat,
   mapAuthErrorMessage,
@@ -131,7 +132,8 @@ export function AdminsTab({
     try {
       const newUid = await provisionAuthAccountWithoutSwitchingSession(
         cleanUser,
-        password
+        password,
+        { allowSlotFallback: true }
       );
       const created = await createAdminAccountInFirestore({
         uid: newUid,
@@ -224,6 +226,9 @@ export function AdminsTab({
     setError(null);
     try {
       await deleteAdminAccountFromFirestore(admin.uid);
+      if (admin.username) {
+        await bumpUsernameSlot(admin.username);
+      }
       onAdminsChanged(admins.filter((a) => a.uid !== admin.uid));
       setConfirmDeleteUid(null);
     } catch {

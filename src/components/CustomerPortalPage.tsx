@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { User, onAuthStateChanged, signOut } from 'firebase/auth';
 import {
   Calculator,
+  KeyRound,
   Loader2,
   LogOut,
   Plus,
@@ -20,6 +21,7 @@ import {
   fetchCustomerAccountByUid,
   fetchOrdersForCustomer,
 } from '../services/requestsApi';
+import { ChangePasswordModal } from './ChangePasswordModal';
 
 interface CustomerPortalPageProps {
   onOpenBooking: () => void;
@@ -40,6 +42,7 @@ export function CustomerPortalPage({
   const [orders, setOrders] = useState<ServiceRequest[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showChangePassword, setShowChangePassword] = useState(false);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (currentUser) => {
@@ -154,6 +157,14 @@ export function CustomerPortalPage({
                   </button>
                   <button
                     type="button"
+                    onClick={() => setShowChangePassword(true)}
+                    className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#0F766E] border border-[#0F766E]/25 hover:bg-[#0F766E]/8 rounded-lg cursor-pointer"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>تغيير كلمة المرور</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => void signOut(auth)}
                     className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#4B5D70] border border-[#CBD5E1] hover:bg-[#F4F8FC] rounded-lg cursor-pointer"
                   >
@@ -262,6 +273,10 @@ export function CustomerPortalPage({
           )}
         </div>
       </div>
+      <ChangePasswordModal
+        isOpen={showChangePassword}
+        onClose={() => setShowChangePassword(false)}
+      />
     </main>
   );
 }

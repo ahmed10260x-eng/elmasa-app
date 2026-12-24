@@ -13,6 +13,7 @@ import {
   FileText,
   Gavel,
   ImagePlus,
+  KeyRound,
   Loader2,
   LogOut,
   MessageCircle,
@@ -30,7 +31,7 @@ import {
   isValidUsernameFormat,
   mapAuthErrorMessage,
   normalizeUsername,
-  usernameToAuthEmail,
+  resolveAuthEmailForUsername,
 } from '../firebase';
 import {
   OrderBid,
@@ -64,6 +65,7 @@ import {
 import { BrandLogo } from './BrandLogo';
 import { ContractModal } from './ContractModal';
 import { EmailPasswordSetupBanner } from './EmailPasswordSetupBanner';
+import { ChangePasswordModal } from './ChangePasswordModal';
 
 interface TechnicianPortalPageProps {
   onRegisterNew: () => void;
@@ -80,6 +82,7 @@ export function TechnicianPortalPage({
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showChangePassword, setShowChangePassword] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [needsProviderSetup, setNeedsProviderSetup] = useState(false);
 
@@ -204,11 +207,8 @@ export function TechnicianPortalPage({
     }
     setAuthBusy(true);
     try {
-      await signInWithEmailAndPassword(
-        auth,
-        usernameToAuthEmail(cleanUser),
-        password
-      );
+      const authEmail = await resolveAuthEmailForUsername(cleanUser);
+      await signInWithEmailAndPassword(auth, authEmail, password);
       setPassword('');
     } catch (err) {
       const msg = mapAuthErrorMessage(err);
@@ -509,14 +509,24 @@ export function TechnicianPortalPage({
 
           <div className="flex items-center gap-2">
             {user && (
-              <button
-                type="button"
-                onClick={() => void handleSignOut()}
-                className="h-10 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#5B6B6D] hover:text-[#0F2A2E] border border-[#E5E0D5] bg-white rounded-lg cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>خروج</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowChangePassword(true)}
+                  className="h-10 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#0F766E] border border-[#0F766E]/25 bg-white hover:bg-[#0F766E]/8 rounded-lg cursor-pointer"
+                >
+                  <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>تغيير كلمة المرور</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  className="h-10 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#5B6B6D] hover:text-[#0F2A2E] border border-[#E5E0D5] bg-white rounded-lg cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>خروج</span>
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -1606,6 +1616,10 @@ export function TechnicianPortalPage({
           </div>
         </div>
       )}
+      <ChangePasswordModal
+        isOpen={showChangePassword}
+        onClose={() => setShowChangePassword(false)}
+      />
     </main>
   );
 }

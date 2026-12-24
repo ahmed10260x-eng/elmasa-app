@@ -33,6 +33,7 @@ import {
   StoreOrder,
 } from '../data/services';
 import {
+  bumpUsernameSlot,
   isValidUsernameFormat,
   mapAuthErrorMessage,
   normalizeUsername,
@@ -309,9 +310,15 @@ export function PartnersTab({
     try {
       let provisionedUid: string | undefined;
       if (wantsNewAccount) {
+        if (partners.some((p) => p.username && normalizeUsername(p.username) === cleanUser)) {
+          setFormError('اسم المستخدم موجود بالفعل لمعرض نشط حالياً.');
+          setFormBusy(false);
+          return;
+        }
         provisionedUid = await provisionAuthAccountWithoutSwitchingSession(
           cleanUser,
-          password
+          password,
+          { allowSlotFallback: true }
         );
       }
 
@@ -389,11 +396,21 @@ export function PartnersTab({
       return;
     }
 
+    if (
+      partners.some(
+        (p) => p.id !== partner.id && p.username && normalizeUsername(p.username) === cleanUser
+      )
+    ) {
+      setActivateError('اسم المستخدم موجود بالفعل لمعرض نشط حالياً.');
+      return;
+    }
+
     setActivateBusy(true);
     try {
       const uid = await provisionAuthAccountWithoutSwitchingSession(
         cleanUser,
-        activatePw
+        activatePw,
+        { allowSlotFallback: true }
       );
       const next = {
         shopName: partner.shopName,
@@ -473,7 +490,11 @@ export function PartnersTab({
   const handleDeletePartner = async (id: string) => {
     setBusyId(id);
     try {
+      const target = partners.find((p) => p.id === id);
       await deletePartnerFromFirestore(id);
+      if (target?.username) {
+        await bumpUsernameSlot(target.username);
+      }
       onPartnersChanged(partners.filter((p) => p.id !== id));
       setConfirmDeletePartnerId(null);
     } finally {

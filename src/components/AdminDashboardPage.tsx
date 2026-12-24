@@ -35,13 +35,14 @@ import {
 import {
   ADMIN_EMAIL,
   auth,
+  bumpUsernameSlot,
   DEFAULT_ADMIN_USERNAME,
   googleProvider,
   isValidUsernameFormat,
   mapAuthErrorMessage,
   normalizeUsername,
   provisionAuthAccountWithoutSwitchingSession,
-  usernameToAuthEmail,
+  resolveAuthEmailForUsername,
 } from '../firebase';
 import {
   AdminAccount,
@@ -92,6 +93,7 @@ import { FinanceTab } from './FinanceTab';
 import { AdminsTab } from './AdminsTab';
 import { PartnersTab } from './PartnersTab';
 import { EmailPasswordSetupBanner } from './EmailPasswordSetupBanner';
+import { ChangePasswordModal } from './ChangePasswordModal';
 
 interface AdminDashboardPageProps {
   onBack: () => void;
@@ -117,6 +119,7 @@ export function AdminDashboardPage({
   const [adminProfile, setAdminProfile] = useState<AdminAccount | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [tab, setTab] = useState<AdminTab>('orders');
+  const [showChangePassword, setShowChangePassword] = useState(false);
 
   // Login form state
   const [loginUsername, setLoginUsername] = useState('');
@@ -356,11 +359,8 @@ export function AdminDashboardPage({
 
     setAuthBusy(true);
     try {
-      await signInWithEmailAndPassword(
-        auth,
-        usernameToAuthEmail(cleanUser),
-        loginPassword
-      );
+      const authEmail = await resolveAuthEmailForUsername(cleanUser);
+      await signInWithEmailAndPassword(auth, authEmail, loginPassword);
       setLoginPassword('');
     } catch (err) {
       const msg = mapAuthErrorMessage(err);
@@ -638,13 +638,27 @@ export function AdminDashboardPage({
       }
     }
 
+    if (wantsNewAccount) {
+      const activeDup = technicians.some(
+        (t) =>
+          t.id !== editingTechId &&
+          t.username &&
+          normalizeUsername(t.username) === cleanUser
+      );
+      if (activeDup) {
+        setTechFormError('اسم المستخدم هذا مسجل لفني حالي نشط.');
+        return;
+      }
+    }
+
     setTechBusy(true);
     try {
       let provisionedAuthUid: string | undefined;
       if (wantsNewAccount) {
         provisionedAuthUid = await provisionAuthAccountWithoutSwitchingSession(
           cleanUser,
-          techPassword
+          techPassword,
+          { allowSlotFallback: true }
         );
       }
 
@@ -710,11 +724,22 @@ export function AdminDashboardPage({
       setActivateError('كلمة المرور يجب أن تكون 8 أحرف أو أرقام على الأقل.');
       return;
     }
+    const activeDup = technicians.some(
+      (t) =>
+        t.id !== tech.id &&
+        t.username &&
+        normalizeUsername(t.username) === cleanUser
+    );
+    if (activeDup) {
+      setActivateError('اسم المستخدم هذا مسجل لفني حالي نشط.');
+      return;
+    }
     setActivateBusy(true);
     try {
       const newUid = await provisionAuthAccountWithoutSwitchingSession(
         cleanUser,
-        activatePassword
+        activatePassword,
+        { allowSlotFallback: true }
       );
       const next = {
         name: tech.name,
@@ -795,7 +820,11 @@ export function AdminDashboardPage({
   const handleDeleteTechnician = async (id: string) => {
     setBusyId(id);
     try {
+      const target = technicians.find((t) => t.id === id);
       await deleteTechnicianFromFirestore(id);
+      if (target?.username) {
+        await bumpUsernameSlot(target.username);
+      }
       setTechnicians((prev) => prev.filter((t) => t.id !== id));
       setConfirmDeleteTechId(null);
     } catch {
@@ -905,14 +934,24 @@ export function AdminDashboardPage({
           </button>
 
           {user && (
-            <button
-              type="button"
-              onClick={() => void handleSignOut()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#526071] hover:text-[#0B192C] border border-[#CBD5E1] bg-white rounded-lg cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>تسجيل خروج</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowChangePassword(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#0F766E] hover:bg-[#0F766E]/8 border border-[#0F766E]/25 bg-white rounded-lg cursor-pointer"
+              >
+                <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>تغيير كلمة المرور</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSignOut()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#526071] hover:text-[#0B192C] border border-[#CBD5E1] bg-white rounded-lg cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>تسجيل خروج</span>
+              </button>
+            </div>
           )}
         </div>
 
@@ -2164,6 +2203,10 @@ export function AdminDashboardPage({
           </div>
         </div>
       )}
+      <ChangePasswordModal
+        isOpen={showChangePassword}
+        onClose={() => setShowChangePassword(false)}
+      />
     </main>
   );
 }

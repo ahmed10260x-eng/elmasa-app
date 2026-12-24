@@ -15,7 +15,7 @@ import {
   isValidUsernameFormat,
   mapAuthErrorMessage,
   normalizeUsername,
-  usernameToAuthEmail,
+  resolveAuthEmailForUsername,
 } from '../firebase';
 import { ResolvedUserRole } from '../data/services';
 import { resolveUserRole } from '../services/requestsApi';
@@ -73,7 +73,8 @@ export function UnifiedLoginPage({
 
     setBusy(true);
     try {
-      await signInWithEmailAndPassword(auth, usernameToAuthEmail(cleanUser), password);
+      const authEmail = await resolveAuthEmailForUsername(cleanUser);
+      await signInWithEmailAndPassword(auth, authEmail, password);
       setPassword('');
       await completeSignIn();
     } catch (err) {
