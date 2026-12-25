@@ -451,6 +451,8 @@ export function PartnerPortalPage({
           stockQuantity: parsedStockQty !== undefined ? parsedStockQty : null,
           available: prodAvailable,
           shopPhone: partner.phone,
+          brand: products.find((p) => p.id === editingProductId)?.brand,
+          catalogKey: products.find((p) => p.id === editingProductId)?.catalogKey,
         };
         if (prodImageChanged) {
           patch.imageData = prodImageData ?? null;
@@ -522,6 +524,8 @@ export function PartnerPortalPage({
         category: product.category,
         title: product.title,
         description: product.description,
+        brand: product.brand,
+        catalogKey: product.catalogKey,
         unit: product.unit,
         price: product.price,
         available: next,

@@ -192,6 +192,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
       return (
         p.title.toLowerCase().includes(q) ||
         p.description.toLowerCase().includes(q) ||
+        (p.brand ?? '').toLowerCase().includes(q) ||
         p.shopName.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q)
       );
@@ -444,6 +445,10 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
                   <h2 className="text-base font-extrabold text-[#0F2A2E] leading-snug">
                     {product.title}
                   </h2>
+
+                  {product.brand && (
+                    <p className="text-xs font-bold text-[#0F766E]">الصنع: {product.brand}</p>
+                  )}
 
                   {product.description && (
                     <p className="text-xs text-[#5B6B6D] leading-relaxed line-clamp-2">

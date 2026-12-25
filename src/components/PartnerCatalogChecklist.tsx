@@ -25,7 +25,10 @@ import {
   BatchUpsertMerchantProductItem,
   batchUpsertMerchantProducts,
   createMerchantProduct,
+  updateMerchantProduct,
 } from '../services/requestsApi';
+
+import { ProductEdit, ProductEditPanel } from './ProductEditPanel';
 
 interface PartnerCatalogChecklistProps {
   partner: Partner;
@@ -77,6 +80,7 @@ export function PartnerCatalogChecklist({
   onProductsChanged,
 }: PartnerCatalogChecklistProps) {
   const [search, setSearch] = useState('');
+  const [editingKey, setEditingKey] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<'all' | ProductCategory>('all');
   const [viewFilter, setViewFilter] = useState<'all' | 'available' | 'modified'>('all');
 
@@ -109,7 +113,11 @@ export function PartnerCatalogChecklist({
 
     const matchedIds = new Set<string>();
     const templateRows: DisplayRow[] = PLUMBING_CATALOG_TEMPLATES.map((tpl) => {
-      const match = byNormalized.get(normalizeCatalogTitle(tpl.title));
+      // الصنف المعدّل اسمه يفضل مربوط بمكانه في القائمة
+      const byTitle = byNormalized.get(normalizeCatalogTitle(tpl.title));
+      const match =
+        products.find((p) => p.catalogKey === tpl.id) ??
+        (byTitle && !byTitle.catalogKey ? byTitle : undefined);
       if (match) matchedIds.add(match.id);
       return {
         key: tpl.id,
@@ -189,7 +197,7 @@ export function PartnerCatalogChecklist({
       if (viewFilter === 'available' && !draft?.available) return false;
       if (viewFilter === 'modified' && !isRowDirty(row)) return false;
       if (q) {
-        const hay = normalizeCatalogTitle(`${row.title} ${row.category} ${row.unit}`);
+        const hay = normalizeCatalogTitle(`${row.title} ${row.category} ${row.unit} ${row.existingProduct?.brand ?? ''}`);
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -215,6 +223,57 @@ export function PartnerCatalogChecklist({
         ...patch,
       },
     }));
+  };
+
+  const handleEditItem = async (row: DisplayRow, edit: ProductEdit) => {
+    const old = row.existingProduct;
+    const catalogKey = row.isCustomExisting ? old?.catalogKey : row.key;
+    if (old) {
+      const patch = {
+        category: old.category,
+        title: edit.title,
+        description: old.description,
+        brand: edit.brand,
+        catalogKey,
+        unit: old.unit,
+        price: old.price,
+        available: old.available,
+        imageData: edit.imageData,
+      };
+      await updateMerchantProduct(old.id, patch);
+      onProductsChanged(
+        products.map((p) =>
+          p.id === old.id
+            ? {
+                ...p,
+                title: edit.title,
+                brand: edit.brand || undefined,
+                catalogKey,
+                imageData: edit.imageData === undefined ? p.imageData : (edit.imageData ?? undefined),
+              }
+            : p
+        )
+      );
+      return;
+    }
+    const draft = drafts[row.key];
+    const net = Number(draft?.netPrice) || 0;
+    if (net <= 0) throw new Error('NEED_PRICE');
+    const qty = draft?.quantity.trim();
+    const created = await createMerchantProduct({
+      partner,
+      category: row.category,
+      title: edit.title,
+      description: '',
+      brand: edit.brand,
+      catalogKey,
+      unit: row.unit,
+      price: calculateCustomerPriceWithMarkup(net, partner.commissionRate),
+      stockQuantity: qty ? Math.max(0, Math.min(100000, Math.round(Number(qty) || 0))) : undefined,
+      imageData: edit.imageData ?? undefined,
+      available: draft?.available ?? true,
+    });
+    onProductsChanged([created, ...products]);
   };
 
   const handleSaveAll = async () => {
@@ -719,7 +778,19 @@ export function PartnerCatalogChecklist({
                   <div className="min-w-0 space-y-0.5">
                     <div className="text-sm font-bold text-[#0F2A2E] leading-snug">
                       {row.title}
+                      <button
+                        type="button"
+                        onClick={() => setEditingKey(row.key)}
+                        className="mr-2 text-xs text-[#0F766E] underline cursor-pointer"
+                      >
+                        تعديل الاسم والصورة
+                      </button>
                     </div>
+                    {row.existingProduct?.brand && (
+                      <div className="text-[11px] font-bold text-[#0F766E]">
+                        الصنع: {row.existingProduct.brand}
+                      </div>
+                    )}
                     <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#5B6B6D]">
                       <span>{row.category}</span>
                       <span>·</span>
@@ -797,6 +868,16 @@ export function PartnerCatalogChecklist({
                       ) : null}
                     </div>
                   </div>
+
+                  {editingKey === row.key && (
+                    <ProductEditPanel
+                      title={row.title}
+                      brand={row.existingProduct?.brand}
+                      image={row.existingProduct?.imageData}
+                      onSave={(edit) => handleEditItem(row, edit)}
+                      onClose={() => setEditingKey(null)}
+                    />
+                  )}
                 </div>
               );
             })}

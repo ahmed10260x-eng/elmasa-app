@@ -344,6 +344,8 @@ export interface MerchantProduct {
   category: ProductCategory;
   title: string;
   description: string;
+  brand?: string;
+  catalogKey?: string;
   unit: string;
   price: number;
   stockQuantity?: number;

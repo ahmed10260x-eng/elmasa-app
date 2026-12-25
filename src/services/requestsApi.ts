@@ -28,6 +28,7 @@ import {
   OperationType,
 } from '../firebase';
 import { User } from 'firebase/auth';
+import { decodeMeta, encodeMeta, titleWithBrand } from '../data/productMeta';
 import {
   AdminAccount,
   AdminPermissions,
@@ -2116,7 +2117,7 @@ function mapMerchantProductDoc(id: string, data: Record<string, unknown>): Merch
     governorate: (data.governorate as GovernorateOption) ?? 'الغربية والدقهلية',
     category: (data.category as ProductCategory) ?? 'أخرى',
     title: String(data.title ?? ''),
-    description: String(data.description ?? ''),
+    ...decodeMeta(data.description),
     unit: String(data.unit ?? 'قطعة'),
     price: typeof data.price === 'number' ? data.price : 0,
     stockQuantity:
@@ -2208,6 +2209,8 @@ export async function createMerchantProduct(input: {
   category: ProductCategory;
   title: string;
   description: string;
+  brand?: string;
+  catalogKey?: string;
   unit: string;
   price: number;
   stockQuantity?: number;
@@ -2230,7 +2233,7 @@ export async function createMerchantProduct(input: {
     governorate: input.partner.governorate,
     category: input.category,
     title: clamp(input.title, 140),
-    description: clamp(input.description, 400),
+    description: encodeMeta(input.description, input.brand, input.catalogKey),
     unit: clamp(input.unit, 40) || 'قطعة',
     price,
     available: input.available ?? true,
@@ -2262,7 +2265,7 @@ export async function createMerchantProduct(input: {
     governorate: payload.governorate as GovernorateOption,
     category: payload.category as ProductCategory,
     title: payload.title as string,
-    description: payload.description as string,
+    ...decodeMeta(payload.description),
     unit: payload.unit as string,
     price,
     stockQuantity: cleanQty,
@@ -2279,6 +2282,8 @@ export async function updateMerchantProduct(
     category: ProductCategory;
     title: string;
     description: string;
+    brand?: string;
+    catalogKey?: string;
     unit: string;
     price: number;
     stockQuantity?: number | null;
@@ -2291,7 +2296,7 @@ export async function updateMerchantProduct(
   const updatePayload: Record<string, unknown> = {
     category: patch.category,
     title: clamp(patch.title, 140),
-    description: clamp(patch.description, 400),
+    description: encodeMeta(patch.description, patch.brand, patch.catalogKey),
     unit: clamp(patch.unit, 40) || 'قطعة',
     price: Math.max(1, Math.min(5000000, Math.round(Number(patch.price) || 0))),
     available: Boolean(patch.available),
@@ -2607,7 +2612,7 @@ export async function createStoreOrder(input: {
     partnerAuthUid: clamp(input.product.partnerAuthUid, 128),
     shopName: clamp(input.product.shopName, 120),
     productId: clamp(input.product.id, 128),
-    productTitle: clamp(input.product.title, 140),
+    productTitle: clamp(titleWithBrand(input.product), 140),
     unit: clamp(input.product.unit, 40),
     unitPrice: input.product.price,
     quantity: qty,
@@ -2648,7 +2653,7 @@ export async function createStoreOrder(input: {
     partnerId: clamp(input.product.partnerId, 128),
     partnerAuthUid: clamp(input.product.partnerAuthUid, 128),
     shopName: clamp(input.product.shopName, 120),
-    productTitle: clamp(input.product.title, 140),
+    productTitle: clamp(titleWithBrand(input.product), 140),
     quantity: qty,
     totalAmount,
     status: 'new' as StoreOrderStatus,
@@ -2752,7 +2757,7 @@ export async function createStoreInvoiceOrders(input: {
       partnerAuthUid: clamp(item.product.partnerAuthUid, 128),
       shopName: clamp(item.product.shopName, 120),
       productId: clamp(item.product.id, 128),
-      productTitle: clamp(item.product.title, 140),
+      productTitle: clamp(titleWithBrand(item.product), 140),
       unit: clamp(item.product.unit, 40),
       unitPrice: item.product.price,
       quantity: qty,
@@ -2788,7 +2793,7 @@ export async function createStoreInvoiceOrders(input: {
       partnerId: clamp(item.product.partnerId, 128),
       partnerAuthUid: clamp(item.product.partnerAuthUid, 128),
       shopName: clamp(item.product.shopName, 120),
-      productTitle: clamp(item.product.title, 140),
+      productTitle: clamp(titleWithBrand(item.product), 140),
       quantity: qty,
       totalAmount,
       status: 'new' as StoreOrderStatus,
