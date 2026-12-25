@@ -62,6 +62,7 @@ function getStoreStepIndex(status: StoreOrderStatus): number {
   if (status === 'delivered') return 2;
   return -1;
 }
+import { PrintablePartnerInvoiceModal } from './PartnerInvoiceTab';
 
 interface TrackOrderPageProps {
   initialCode?: string;
@@ -93,6 +94,7 @@ export function TrackOrderPage({
 
   // Store order state (ST-)
   const [storeTracking, setStoreTracking] = useState<StoreOrderTracking | null>(null);
+  const [showInvoice, setShowInvoice] = useState(false);
 
   // Rating state (shared for technician or merchant)
   const [score, setScore] = useState(5);
@@ -770,6 +772,50 @@ export function TrackOrderPage({
             )}
 
             {/* Merchant Rating after confirmed/delivered */}
+            {(storeTracking.status === 'confirmed' ||
+              storeTracking.status === 'delivered') && (
+              <button
+                type="button"
+                onClick={() => setShowInvoice(true)}
+                className="w-full h-11 rounded-xl bg-[#0F766E] text-white text-sm font-bold cursor-pointer"
+              >
+                عرض الفاتورة وطباعتها
+              </button>
+            )}
+
+            <PrintablePartnerInvoiceModal
+              isCustomerView
+              onClose={() => setShowInvoice(false)}
+              invoice={
+                showInvoice
+                  ? {
+                      id: storeTracking.referenceCode,
+                      invoiceCode: storeTracking.referenceCode,
+                      partnerId: storeTracking.partnerId,
+                      partnerAuthUid: storeTracking.partnerAuthUid ?? '',
+                      shopName: storeTracking.shopName,
+                      customerName: '',
+                      paymentMethod: 'cod',
+                      notes: '',
+                      items: [
+                        {
+                          title: storeTracking.productTitle,
+                          unit: '',
+                          quantity: storeTracking.quantity,
+                          unitPrice: Math.round(storeTracking.totalAmount / storeTracking.quantity),
+                          lineTotal: storeTracking.totalAmount,
+                        },
+                      ],
+                      totalAmount: storeTracking.totalAmount,
+                      saleId: '',
+                      printedCount: 0,
+                      createdAt: storeTracking.updatedAt,
+                      updatedAt: storeTracking.updatedAt,
+                    }
+                  : null
+              }
+            />
+
             {(storeTracking.status === 'confirmed' ||
               storeTracking.status === 'delivered') && (
               <div className="pt-4 border-t border-[#E5E0D5]">

@@ -10,6 +10,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -3082,6 +3083,28 @@ export async function updateStoreOrderStatus(
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
+
+  // إلغاء طلب كان مقبولاً: رجّع الكمية للمخزون
+  if (status === 'cancelled' && order.status !== 'cancelled' && order.saleRecorded) {
+    await adjustProductStock(order.productId, order.quantity);
+  }
+}
+
+async function adjustProductStock(productId: string, delta: number): Promise<void> {
+  try {
+    const productRef = doc(db, MERCHANT_PRODUCTS_COLLECTION, productId);
+    await runTransaction(db, async (tx) => {
+      const stock = (await tx.get(productRef)).data()?.stockQuantity;
+      if (typeof stock !== 'number') return;
+      tx.update(productRef, {
+        stockQuantity: Math.max(0, Math.min(100000, stock + delta)),
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    // حالة الطلب اتحفظت بالفعل، فلا نُفشل العملية بسبب المخزون
+    console.warn('Stock update failed', error);
+  }
 }
 
 export async function confirmStoreOrderAndRecordSale(
@@ -3113,6 +3136,9 @@ export async function confirmStoreOrderAndRecordSale(
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${STORE_ORDERS_COLLECTION}/${order.id}`);
   }
+
+  // خصم الكمية المباعة من المخزون (إن كان المعرض مسجّل كمية للصنف)
+  await adjustProductStock(order.productId, -order.quantity);
   return sale;
 }
 

@@ -34,6 +34,7 @@ interface PrintablePartnerInvoiceModalProps {
   onClose: () => void;
   onInvoicePrinted?: (invoiceId: string) => void;
   isAdminView?: boolean;
+  isCustomerView?: boolean;
 }
 
 export function PrintablePartnerInvoiceModal({
@@ -41,6 +42,7 @@ export function PrintablePartnerInvoiceModal({
   onClose,
   onInvoicePrinted,
   isAdminView = false,
+  isCustomerView = false,
 }: PrintablePartnerInvoiceModalProps) {
   const [printing, setPrinting] = useState(false);
 
@@ -61,6 +63,10 @@ export function PrintablePartnerInvoiceModal({
   });
 
   const handlePrint = async () => {
+    if (isCustomerView) {
+      window.print();
+      return;
+    }
     setPrinting(true);
     try {
       await markPartnerInvoicePrinted(invoice.id);
@@ -110,6 +116,7 @@ export function PrintablePartnerInvoiceModal({
               )}
               <span>طباعة الفاتورة</span>
             </button>
+            {!isCustomerView && (
             <a
               href={buildPartnerInvoiceWhatsAppUrl(invoice)}
               target="_blank"
@@ -119,6 +126,7 @@ export function PrintablePartnerInvoiceModal({
               <MessageCircle className="w-3.5 h-3.5" />
               <span>واتساب</span>
             </a>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -158,6 +166,7 @@ export function PrintablePartnerInvoiceModal({
             </div>
           </div>
 
+          {!isCustomerView && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-[#FAF9F6] border border-[#E5E0D5] rounded-xl p-3.5 text-xs">
             <div>
               <span className="text-[#5B6B6D] block mb-0.5">اسم العميل</span>
@@ -176,6 +185,7 @@ export function PrintablePartnerInvoiceModal({
               </strong>
             </div>
           </div>
+          )}
 
           <div className="border border-[#E5E0D5] rounded-xl overflow-hidden">
             <table className="w-full text-xs sm:text-sm text-right border-collapse">

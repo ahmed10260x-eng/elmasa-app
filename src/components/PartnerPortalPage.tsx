@@ -67,8 +67,9 @@ import {
 } from '../services/requestsApi';
 import { PartnerContractModal } from './PartnerContractModal';
 import { ChangePasswordModal } from './ChangePasswordModal';
+import { downloadCsv } from '../services/exportCsv';
 import { PartnerCatalogChecklist } from './PartnerCatalogChecklist';
-import { PartnerInvoiceTab } from './PartnerInvoiceTab';
+import { PartnerInvoiceTab, PrintablePartnerInvoiceModal } from './PartnerInvoiceTab';
 
 interface PartnerPortalPageProps {
   onOpenLogin: () => void;
@@ -99,6 +100,11 @@ export function PartnerPortalPage({
   const [invoices, setInvoices] = useState<PartnerInvoice[]>([]);
   const [reviews, setReviews] = useState<MerchantReview[]>([]);
   const [activeTab, setActiveTab] = useState<PartnerTab>('products');
+  const [newOrderAlert, setNewOrderAlert] = useState('');
+  const [notifyPermission, setNotifyPermission] = useState(() =>
+    'Notification' in window ? Notification.permission : 'denied'
+  );
+  const [orderInvoice, setOrderInvoice] = useState<PartnerInvoice | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -232,9 +238,31 @@ export function PartnerPortalPage({
 
   useEffect(() => {
     if (!authReady || !userUid || !isPartnerApproved) return;
+    let seenOrders: Set<string> | null = null;
     const unsubOrders = subscribePartnerStoreOrders(
       userUid,
-      (nextOrders) => setStoreOrders(nextOrders),
+      (nextOrders) => {
+        setStoreOrders(nextOrders);
+        const fresh = seenOrders
+          ? nextOrders.filter((o) => o.status === 'new' && !seenOrders!.has(o.id))
+          : [];
+        seenOrders = new Set([...(seenOrders ?? []), ...nextOrders.map((o) => o.id)]);
+        if (fresh.length === 0) return;
+        const text = `${fresh[0].customerName}: ${fresh[0].productTitle} × ${fresh[0].quantity}`;
+        setNewOrderAlert(text);
+        if ('Notification' in window && Notification.permission === 'granted') {
+          navigator.serviceWorker?.ready
+            .then((reg) =>
+              reg.showNotification('طلب جديد', {
+                body: text,
+                icon: '/pwa-192x192.png',
+                dir: 'rtl',
+                lang: 'ar',
+              })
+            )
+            .catch(() => {});
+        }
+      },
       () => {}
     );
     const unsubSales = subscribePartnerSales(
@@ -526,6 +554,41 @@ export function PartnerPortalPage({
     }
   };
 
+  // فاتورة العميل من طلبه: تجمع كل أصناف نفس الفاتورة المقبولة، بدون تسجيل بيع أو عمولة مرة ثانية
+  const openOrderInvoice = (order: StoreOrder) => {
+    const lines = storeOrders
+      .filter((o) =>
+        order.invoiceCode ? o.invoiceCode === order.invoiceCode : o.id === order.id
+      )
+      .map((o) => (o.id === order.id ? order : o))
+      .filter((o) => o.saleRecorded && o.status !== 'cancelled');
+    const code = order.invoiceCode || order.referenceCode;
+    setOrderInvoice({
+      id: `order_${order.id}`,
+      invoiceCode: code,
+      partnerId: order.partnerId,
+      partnerAuthUid: order.partnerAuthUid ?? '',
+      shopName: order.shopName,
+      shopPhone: order.shopPhone,
+      customerName: order.customerName,
+      customerPhone: order.phone,
+      paymentMethod: order.paymentMethod ?? 'cod',
+      notes: order.notes,
+      items: lines.map((o) => ({
+        title: o.productTitle,
+        unit: o.unit,
+        quantity: o.quantity,
+        unitPrice: o.unitPrice,
+        lineTotal: o.totalAmount,
+      })),
+      totalAmount: lines.reduce((sum, o) => sum + o.totalAmount, 0),
+      saleId: '',
+      printedCount: 0,
+      createdAt: order.createdAt,
+      updatedAt: order.updatedAt,
+    });
+  };
+
   const handleConfirmAndRecordSale = async (order: StoreOrder) => {
     if (!partner || order.saleRecorded) return;
     setBusyOrderId(order.id);
@@ -540,6 +603,7 @@ export function PartnerPortalPage({
           o.id === order.id ? { ...o, status: 'confirmed', saleRecorded: true } : o
         )
       );
+      openOrderInvoice({ ...order, status: 'confirmed', saleRecorded: true });
     } catch {
       setError('تعذر تأكيد البيع وتسجيل العمولة.');
     } finally {
@@ -884,6 +948,87 @@ export function PartnerPortalPage({
                   تقييمات المتجر ({reviews.length})
                 </button>
               </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+                {notifyPermission === 'default' && (
+                  <button
+                    type="button"
+                    onClick={() => void Notification.requestPermission().then(setNotifyPermission)}
+                    className="h-9 px-3 rounded-lg bg-[#0F766E] text-white cursor-pointer"
+                  >
+                    تفعيل إشعار الطلبات
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadCsv('الأصناف', [
+                      ['الصنف', 'القسم', 'الوحدة', 'الكمية', 'سعر العميل', 'متوفر'],
+                      ...products.map((p) => [
+                        p.title, p.category, p.unit, p.stockQuantity ?? '', p.price,
+                        p.available ? 'نعم' : 'لا',
+                      ]),
+                    ])
+                  }
+                  className="h-9 px-3 rounded-lg border border-[#E5E0D5] bg-white cursor-pointer"
+                >
+                  تصدير الأصناف Excel
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadCsv('الطلبات', [
+                      ['رقم الطلب', 'التاريخ', 'العميل', 'الهاتف', 'الصنف', 'الكمية', 'الإجمالي', 'الحالة'],
+                      ...storeOrders.map((o) => [
+                        o.referenceCode, o.createdAt.slice(0, 10), o.customerName, o.phone,
+                        o.productTitle, o.quantity, o.totalAmount, STORE_ORDER_STATUS_LABELS[o.status],
+                      ]),
+                    ])
+                  }
+                  className="h-9 px-3 rounded-lg border border-[#E5E0D5] bg-white cursor-pointer"
+                >
+                  تصدير الطلبات Excel
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadCsv('الفواتير المباشرة', [
+                      ['رقم الفاتورة', 'التاريخ', 'العميل', 'الأصناف', 'الإجمالي'],
+                      ...invoices.map((i) => [
+                        i.invoiceCode, i.createdAt.slice(0, 10), i.customerName,
+                        i.items.map((l) => `${l.title} × ${l.quantity}`).join('، '), i.totalAmount,
+                      ]),
+                    ])
+                  }
+                  className="h-9 px-3 rounded-lg border border-[#E5E0D5] bg-white cursor-pointer"
+                >
+                  تصدير الفواتير المباشرة Excel
+                </button>
+              </div>
+
+              {newOrderAlert && (
+                <button
+                  type="button"
+                  role="alert"
+                  onClick={() => {
+                    setActiveTab('orders');
+                    setNewOrderAlert('');
+                  }}
+                  className="w-full p-3 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-sm font-bold text-[#065F46] text-right cursor-pointer"
+                >
+                  طلب جديد — {newOrderAlert} (اضغط للعرض)
+                </button>
+              )}
+
+              {products.some((p) => p.available && typeof p.stockQuantity === 'number' && p.stockQuantity <= 5) && (
+                <div className="p-3 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#92400E] max-h-28 overflow-y-auto">
+                  <strong>أصناف قربت تخلص (5 أو أقل): </strong>
+                  {products
+                    .filter((p) => p.available && typeof p.stockQuantity === 'number' && p.stockQuantity <= 5)
+                    .map((p) => `${p.title} (${p.stockQuantity})`)
+                    .join('، ')}
+                </div>
+              )}
 
               {/* TAB 1: PRODUCTS */}
               {activeTab === 'products' && (
@@ -1327,7 +1472,17 @@ export function PartnerPortalPage({
                                   onClick={() => void handleConfirmAndRecordSale(order)}
                                   className="h-9 px-3 text-xs font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-lg cursor-pointer disabled:opacity-50"
                                 >
-                                  تأكيد البيع وتسجيل الإضافة ({partner.commissionRate}%)
+                                  قبول الطلب وعمل الفاتورة (إضافة {partner.commissionRate}%)
+                                </button>
+                              )}
+
+                              {order.saleRecorded && order.status !== 'cancelled' && (
+                                <button
+                                  type="button"
+                                  onClick={() => openOrderInvoice(order)}
+                                  className="h-9 px-3 text-xs font-bold text-[#0F766E] border border-[#0F766E] rounded-lg cursor-pointer"
+                                >
+                                  فاتورة العميل
                                 </button>
                               )}
 
@@ -1374,6 +1529,11 @@ export function PartnerPortalPage({
                   )}
                 </div>
               )}
+
+              <PrintablePartnerInvoiceModal
+                invoice={orderInvoice}
+                onClose={() => setOrderInvoice(null)}
+              />
 
               {/* TAB: DIRECT INVOICES & PRINTING */}
               {activeTab === 'invoices' && (
