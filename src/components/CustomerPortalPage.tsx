@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { User, onAuthStateChanged, signOut } from 'firebase/auth';
 import {
+  AlertTriangle,
   Calculator,
   KeyRound,
   Loader2,
@@ -12,14 +13,17 @@ import {
 } from 'lucide-react';
 import { auth } from '../firebase';
 import {
+  canCustomerCancelOrder,
   CustomerAccount,
   RequestStatus,
   ServiceRequest,
   STATUS_LABELS,
 } from '../data/services';
 import {
+  cancelServiceRequestByCustomer,
   fetchCustomerAccountByUid,
   fetchOrdersForCustomer,
+  subscribeOrdersForCustomer,
 } from '../services/requestsApi';
 import { ChangePasswordModal } from './ChangePasswordModal';
 
@@ -43,6 +47,9 @@ export function CustomerPortalPage({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showChangePassword, setShowChangePassword] = useState(false);
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (currentUser) => {
@@ -70,12 +77,21 @@ export function CustomerPortalPage({
   }, []);
 
   useEffect(() => {
-    if (authReady && user) {
-      void loadData(user.uid);
-    } else if (authReady && !user) {
+    if (!authReady) return;
+    if (!user || user.isAnonymous) {
       setProfile(null);
       setOrders([]);
+      return;
     }
+    void loadData(user.uid);
+    const unsubOrders = subscribeOrdersForCustomer(
+      user.uid,
+      (list) => setOrders(list),
+      () => {
+        // Keep previously loaded orders on transient listener error
+      }
+    );
+    return unsubOrders;
   }, [authReady, user, loadData]);
 
   const statusClass = (status: RequestStatus) => {
@@ -84,6 +100,33 @@ export function CustomerPortalPage({
     if (status === 'confirmed') return 'text-[#0E7490]';
     if (status === 'cancelled') return 'text-[#B91C1C]';
     return 'text-[#B45309]';
+  };
+
+  const handleConfirmCancel = async (order: ServiceRequest) => {
+    setCancellingId(order.id);
+    setCancelError(null);
+    try {
+      await cancelServiceRequestByCustomer(order);
+      setOrders((prev) =>
+        prev.map((item) =>
+          item.id === order.id ? { ...item, status: 'cancelled' } : item
+        )
+      );
+      setConfirmCancelId(null);
+    } catch (err) {
+      const code = err instanceof Error ? err.message : '';
+      if (code === 'AUTH_REQUIRED') {
+        setCancelError('يجب تسجيل الدخول بالحساب صاحب الطلب لإلغائه.');
+      } else if (code === 'NOT_OWNER') {
+        setCancelError('لا يمكنك إلغاء طلب يخص حساباً آخر.');
+      } else if (code === 'CANNOT_CANCEL_STARTED') {
+        setCancelError('لا يمكن إلغاء الطلب إلا وهو قيد المراجعة فقط.');
+      } else {
+        setCancelError('تعذر إلغاء الطلب في قاعدة البيانات حالياً. حاول مرة أخرى.');
+      }
+    } finally {
+      setCancellingId(null);
+    }
   };
 
   return (
@@ -95,7 +138,7 @@ export function CustomerPortalPage({
               <Loader2 className="w-5 h-5 animate-spin text-[#0284C7]" />
               <span>جاري تحميل حسابك...</span>
             </div>
-          ) : !user ? (
+          ) : !user || user.isAnonymous ? (
             <div className="max-w-md mx-auto text-center py-10 space-y-4">
               <UserCheck className="w-10 h-10 text-[#0284C7] mx-auto" />
               <h1 className="font-display text-2xl font-extrabold text-[#071A2F]">
@@ -207,6 +250,15 @@ export function CustomerPortalPage({
                 </p>
               )}
 
+              {cancelError && (
+                <p
+                  role="alert"
+                  className="text-xs text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3 py-2"
+                >
+                  {cancelError}
+                </p>
+              )}
+
               <div className="space-y-3">
                 <h2 className="font-display text-base font-bold text-[#071A2F]">
                   سجل طلباتك ({orders.length})
@@ -219,51 +271,106 @@ export function CustomerPortalPage({
                 ) : (
                   <div className="divide-y divide-[#D8E4EE] border border-[#D8E4EE] rounded-xl px-4 bg-white">
                     {orders.map((order) => (
-                      <div
-                        key={order.id}
-                        className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                      >
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-[#4B5D70]">
-                            <span
-                              dir="ltr"
-                              className="font-semibold text-[#0284C7] tabular-nums"
-                            >
-                              {order.referenceCode}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span className={`font-semibold ${statusClass(order.status)}`}>
-                              {STATUS_LABELS[order.status]}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span className="tabular-nums">
-                              {new Date(order.createdAt).toLocaleDateString('ar-EG')}
-                            </span>
-                          </div>
-                          <div className="font-display text-sm sm:text-base font-bold text-[#071A2F]">
-                            {order.serviceTitle}
-                          </div>
-                          <p className="text-xs text-[#4B5D70]">
-                            {order.area} · {order.address}
-                            {order.assignedTechnicianName
-                              ? ` · الفني: ${order.assignedTechnicianName}`
-                              : ''}
-                            {order.acceptedByTech && order.status !== 'cancelled' && (
-                              <span className="font-bold text-[#047857]">
-                                {' '}
-                                · قبل الفني الطلب
+                      <div key={order.id} className="py-4 space-y-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-[#4B5D70]">
+                              <span
+                                dir="ltr"
+                                className="font-semibold text-[#0284C7] tabular-nums"
+                              >
+                                {order.referenceCode}
                               </span>
+                              <span aria-hidden="true">·</span>
+                              <span className={`font-semibold ${statusClass(order.status)}`}>
+                                {STATUS_LABELS[order.status]}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className="tabular-nums">
+                                {new Date(order.createdAt).toLocaleDateString('ar-EG')}
+                              </span>
+                            </div>
+                            <div className="font-display text-sm sm:text-base font-bold text-[#071A2F]">
+                              {order.serviceTitle}
+                            </div>
+                            <p className="text-xs text-[#4B5D70]">
+                              {order.area} · {order.address}
+                              {order.assignedTechnicianName
+                                ? ` · الفني: ${order.assignedTechnicianName}`
+                                : ''}
+                              {order.acceptedByTech && order.status !== 'cancelled' && (
+                                <span className="font-bold text-[#047857]">
+                                  {' '}
+                                  · قبل الفني الطلب
+                                </span>
+                              )}
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => onTrackOrder(order.referenceCode)}
+                              className="h-9 px-4 text-xs font-semibold text-[#0284C7] bg-[#EFF6FF] hover:bg-[#DBEAFE] rounded-lg cursor-pointer"
+                            >
+                              متابعة / تقييم
+                            </button>
+                            {canCustomerCancelOrder(order) && confirmCancelId !== order.id && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCancelError(null);
+                                  setConfirmCancelId(order.id);
+                                }}
+                                className="h-9 px-3 text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] rounded-lg cursor-pointer"
+                              >
+                                إلغاء الطلب
+                              </button>
                             )}
-                          </p>
+                          </div>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => onTrackOrder(order.referenceCode)}
-                          className="h-9 px-4 text-xs font-semibold text-[#0284C7] bg-[#EFF6FF] hover:bg-[#DBEAFE] rounded-lg cursor-pointer shrink-0"
-                        >
-                          متابعة / تقييم
-                        </button>
+                        {confirmCancelId === order.id && canCustomerCancelOrder(order) && (
+                          <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] space-y-2.5">
+                            <div className="flex items-start gap-2 text-xs text-[#991B1B]">
+                              <AlertTriangle
+                                className="w-4 h-4 shrink-0 mt-0.5"
+                                aria-hidden="true"
+                              />
+                              <span className="leading-relaxed font-medium">
+                                تأكيد إلغاء الطلب نهائياً؟ سيتم تحديث حالته إلى «ملغي» لدى
+                                الإدارة والفنيين.
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={cancellingId === order.id}
+                                onClick={() => void handleConfirmCancel(order)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-lg cursor-pointer disabled:opacity-60"
+                              >
+                                {cancellingId === order.id && (
+                                  <Loader2
+                                    className="w-3.5 h-3.5 animate-spin"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                <span>تأكيد الإلغاء</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={cancellingId === order.id}
+                                onClick={() => {
+                                  setConfirmCancelId(null);
+                                  setCancelError(null);
+                                }}
+                                className="px-3 py-1.5 text-xs font-semibold text-[#334155] bg-white border border-[#CBD5E1] hover:bg-[#F8FAFC] rounded-lg cursor-pointer disabled:opacity-60"
+                              >
+                                تراجع
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>

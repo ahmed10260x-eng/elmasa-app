@@ -5,7 +5,9 @@ import {
   doc,
   getDoc,
   getDocs,
+  increment,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -19,6 +21,7 @@ import {
   ADMIN_EMAIL,
   auth,
   db,
+  ensureAnonymousUser,
   handleFirestoreError,
   normalizeUsername,
   OperationType,
@@ -28,8 +31,11 @@ import {
   AdminAccount,
   AdminPermissions,
   AdminRole,
+  CalculatorPricingConfig,
+  canCustomerCancelOrder,
   CONTRACT_VERSION,
   CustomerAccount,
+  DEFAULT_CALCULATOR_PRICING,
   DEFAULT_COMMISSION_RATE,
   DEFAULT_PARTNER_COMMISSION_RATE,
   extractBaseAndMarkup,
@@ -42,6 +48,8 @@ import {
   OrderTrackingInfo,
   Partner,
   PARTNER_AGREEMENT_VERSION,
+  PartnerInvoice,
+  PartnerInvoiceLine,
   PartnerSale,
   PartnerSaleStatus,
   PAYMENT_WALLET_NUMBER,
@@ -76,6 +84,7 @@ const MERCHANT_REVIEWS_COLLECTION = 'merchant_reviews';
 const TECHNICIANS_COLLECTION = 'technicians';
 const PARTNERS_COLLECTION = 'partners';
 const PARTNER_SALES_COLLECTION = 'partner_sales';
+const PARTNER_INVOICES_COLLECTION = 'partner_invoices';
 const CUSTOMERS_COLLECTION = 'customers';
 const REVIEWS_COLLECTION = 'technician_reviews';
 const ADMINS_COLLECTION = 'admins';
@@ -228,6 +237,28 @@ export function buildWhatsAppDirectUrl(message?: string): string {
   return `https://wa.me/${WHATSAPP_INTL}?text=${encodeURIComponent(defaultMsg)}`;
 }
 
+/**
+ * Opens WhatsApp without a fixed recipient so the customer can save their
+ * reference code inside their own "You / Saved Messages" chat.
+ */
+export function buildSaveReferenceWhatsAppUrl(
+  req: Pick<
+    ServiceRequest,
+    'referenceCode' | 'serviceTitle' | 'area' | 'preferredDate' | 'preferredSlot'
+  >
+): string {
+  const lines = [
+    '📌 بيانات طلبي — الماسة للخدمات الفنية',
+    `الرقم المرجعي: ${req.referenceCode}`,
+    `الخدمة: ${req.serviceTitle}`,
+    `المنطقة: ${req.area}`,
+    `الموعد: ${req.preferredDate} - ${req.preferredSlot}`,
+    '',
+    'احتفظ بهذا الرقم لمتابعة أو إلغاء الطلب من صفحة "متابعة الطلب".',
+  ];
+  return `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
+}
+
 export function buildServiceInquiryWhatsAppUrl(serviceTitle: string): string {
   const msg = `السلام عليكم شركة الماسة للخدمات الفنية، أحتاج خدمة: ${serviceTitle}، وأرغب في تحديد الموعد والتكلفة.`;
   return `https://wa.me/${WHATSAPP_INTL}?text=${encodeURIComponent(msg)}`;
@@ -350,7 +381,8 @@ export async function saveServiceRequestToFirestore(
     requestPayload.estimateSummary = clamp(input.estimateSummary, 200);
   }
 
-  const currentUid = auth.currentUser?.uid;
+  const user = await ensureAnonymousUser();
+  const currentUid = user?.uid;
   if (currentUid && /^[a-zA-Z0-9_-]{1,128}$/.test(currentUid)) {
     requestPayload.customerUid = currentUid;
   }
@@ -1616,11 +1648,13 @@ export async function createCustomerAccountInFirestore(input: {
   phone: string;
   area: string;
   address: string;
+  email?: string;
+  authProvider?: 'password' | 'google';
 }): Promise<CustomerAccount> {
   const cleanUid = clamp(input.uid, 128);
   const cleanUsername = normalizeUsername(input.username).slice(0, 32);
   const path = `${CUSTOMERS_COLLECTION}/${cleanUid}`;
-  const payload = {
+  const payload: Record<string, unknown> = {
     username: cleanUsername,
     name: clamp(input.name, 100),
     phone: clamp(input.phone, 20),
@@ -1629,6 +1663,13 @@ export async function createCustomerAccountInFirestore(input: {
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+
+  if (input.email && input.email.trim().length > 0) {
+    payload.email = clamp(input.email, 120);
+  }
+  if (input.authProvider === 'google' || input.authProvider === 'password') {
+    payload.authProvider = input.authProvider;
+  }
 
   try {
     await setDoc(doc(db, CUSTOMERS_COLLECTION, cleanUid), payload);
@@ -1639,10 +1680,12 @@ export async function createCustomerAccountInFirestore(input: {
   return {
     uid: cleanUid,
     username: cleanUsername,
-    name: payload.name,
-    phone: payload.phone,
-    area: payload.area,
-    address: payload.address,
+    name: payload.name as string,
+    phone: payload.phone as string,
+    area: payload.area as string,
+    address: payload.address as string,
+    email: payload.email ? (payload.email as string) : undefined,
+    authProvider: payload.authProvider as 'password' | 'google' | undefined,
     createdAt: new Date().toISOString(),
   };
 }
@@ -1662,6 +1705,11 @@ export async function fetchCustomerAccountByUid(
       phone: String(data.phone ?? ''),
       area: String(data.area ?? ''),
       address: String(data.address ?? ''),
+      email: data.email ? String(data.email) : undefined,
+      authProvider:
+        data.authProvider === 'google' || data.authProvider === 'password'
+          ? data.authProvider
+          : undefined,
       createdAt: toIsoString(data.createdAt),
       updatedAt: data.updatedAt ? toIsoString(data.updatedAt) : undefined,
     };
@@ -1719,11 +1767,84 @@ export async function fetchOrdersForCustomer(
   }
 }
 
+export function subscribeOrdersForCustomer(
+  customerUid: string,
+  onData: (orders: ServiceRequest[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const q = query(
+    collection(db, REQUESTS_COLLECTION),
+    where('customerUid', '==', customerUid),
+    limit(100)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const rows = snapshot.docs.map((docSnap) => {
+        const data = docSnap.data();
+        return {
+          id: docSnap.id,
+          referenceCode: String(data.referenceCode ?? ''),
+          customerName: String(data.customerName ?? ''),
+          phone: String(data.phone ?? ''),
+          area: String(data.area ?? ''),
+          address: String(data.address ?? ''),
+          serviceId: String(data.serviceId ?? ''),
+          serviceTitle: String(data.serviceTitle ?? ''),
+          preferredDate: String(data.preferredDate ?? ''),
+          preferredSlot: String(data.preferredSlot ?? ''),
+          notes: String(data.notes ?? ''),
+          estimateSummary: data.estimateSummary ? String(data.estimateSummary) : undefined,
+          status: (data.status as RequestStatus) ?? 'pending',
+          source: (data.source as RequestSource) ?? 'web',
+          customerUid: data.customerUid ? String(data.customerUid) : undefined,
+          assignedTechnicianId: data.assignedTechnicianId
+            ? String(data.assignedTechnicianId)
+            : undefined,
+          assignedTechnicianName: data.assignedTechnicianName
+            ? String(data.assignedTechnicianName)
+            : undefined,
+          assignedTechnicianPhone: data.assignedTechnicianPhone
+            ? String(data.assignedTechnicianPhone)
+            : undefined,
+          acceptedByTech: Boolean(data.acceptedByTech),
+          createdAt: toIsoString(data.createdAt),
+          updatedAt: data.updatedAt ? toIsoString(data.updatedAt) : undefined,
+          syncedToCloud: true,
+        };
+      });
+      onData(rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+    },
+    (err) => onError?.(err)
+  );
+}
+
+/**
+ * Verifies ownership of an order by exact referenceCode strictly scoped
+ * to the currently authenticated UID (registered or anonymous).
+ * Never queries or reveals orders by phone number.
+ */
+export async function fetchOwnedOrderByRefCode(
+  referenceCode: string,
+  customerUid: string
+): Promise<ServiceRequest | null> {
+  const cleanCode = referenceCode.trim().toUpperCase();
+  if (!/^MS-[0-9]{4}-[0-9]{4,8}$/.test(cleanCode) || !customerUid) {
+    return null;
+  }
+  const orders = await fetchOrdersForCustomer(customerUid);
+  return orders.find((o) => o.referenceCode.toUpperCase() === cleanCode) ?? null;
+}
+
 // =====================================
 // Unified Role Resolver (Single Sign-In)
 // =====================================
 
 export async function resolveUserRole(user: User): Promise<ResolvedUserRole> {
+  if (user.isAnonymous) {
+    return { kind: 'unknown' };
+  }
+
   if (
     user.emailVerified &&
     user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
@@ -1997,6 +2118,8 @@ function mapMerchantProductDoc(id: string, data: Record<string, unknown>): Merch
     description: String(data.description ?? ''),
     unit: String(data.unit ?? 'قطعة'),
     price: typeof data.price === 'number' ? data.price : 0,
+    stockQuantity:
+      typeof data.stockQuantity === 'number' ? data.stockQuantity : undefined,
     imageData: data.imageData ? String(data.imageData) : undefined,
     available: Boolean(data.available),
     createdAt: toIsoString(data.createdAt),
@@ -2086,6 +2209,7 @@ export async function createMerchantProduct(input: {
   description: string;
   unit: string;
   price: number;
+  stockQuantity?: number;
   imageData?: string;
   available?: boolean;
 }): Promise<MerchantProduct> {
@@ -2094,6 +2218,10 @@ export async function createMerchantProduct(input: {
   const authUid = input.partner.authUid ?? auth.currentUser?.uid ?? '';
   const price = Math.max(1, Math.min(5000000, Math.round(Number(input.price) || 0)));
   const cleanShopPhone = normalizePhoneForStorage(input.partner.phone ?? '');
+  const cleanQty =
+    typeof input.stockQuantity === 'number' && Number.isFinite(input.stockQuantity)
+      ? Math.max(0, Math.min(100000, Math.round(input.stockQuantity)))
+      : undefined;
   const payload: Record<string, unknown> = {
     partnerId: clamp(input.partner.id, 128),
     partnerAuthUid: clamp(authUid, 128),
@@ -2108,6 +2236,9 @@ export async function createMerchantProduct(input: {
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+  if (cleanQty !== undefined) {
+    payload.stockQuantity = cleanQty;
+  }
   if (cleanShopPhone.replace(/\D/g, '').length >= 8) {
     payload.shopPhone = cleanShopPhone;
   }
@@ -2133,6 +2264,7 @@ export async function createMerchantProduct(input: {
     description: payload.description as string,
     unit: payload.unit as string,
     price,
+    stockQuantity: cleanQty,
     imageData: payload.imageData ? (payload.imageData as string) : undefined,
     available: Boolean(payload.available),
     createdAt: new Date().toISOString(),
@@ -2148,6 +2280,7 @@ export async function updateMerchantProduct(
     description: string;
     unit: string;
     price: number;
+    stockQuantity?: number | null;
     available: boolean;
     shopPhone?: string;
     imageData?: string | null;
@@ -2163,6 +2296,17 @@ export async function updateMerchantProduct(
     available: Boolean(patch.available),
     updatedAt: serverTimestamp(),
   };
+  if (patch.stockQuantity === null) {
+    updatePayload.stockQuantity = deleteField();
+  } else if (
+    typeof patch.stockQuantity === 'number' &&
+    Number.isFinite(patch.stockQuantity)
+  ) {
+    updatePayload.stockQuantity = Math.max(
+      0,
+      Math.min(100000, Math.round(patch.stockQuantity))
+    );
+  }
   if (patch.shopPhone !== undefined) {
     const cleanPhone = normalizePhoneForStorage(patch.shopPhone);
     if (cleanPhone.replace(/\D/g, '').length >= 8) {
@@ -2179,6 +2323,127 @@ export async function updateMerchantProduct(
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
+}
+
+export interface BatchUpsertMerchantProductItem {
+  existingProductId?: string;
+  category: ProductCategory;
+  title: string;
+  description?: string;
+  unit: string;
+  price: number;
+  stockQuantity?: number;
+  available: boolean;
+}
+
+export async function batchUpsertMerchantProducts(
+  partner: Partner,
+  items: BatchUpsertMerchantProductItem[]
+): Promise<{ created: MerchantProduct[]; updated: Array<Pick<MerchantProduct, 'id' | 'category' | 'title' | 'unit' | 'price' | 'stockQuantity' | 'available' | 'shopPhone' | 'updatedAt'>> }> {
+  if (items.length === 0) return { created: [], updated: [] };
+  const authUid = partner.authUid ?? auth.currentUser?.uid ?? '';
+  const cleanShopPhone = normalizePhoneForStorage(partner.phone ?? '');
+  const hasValidPhone = cleanShopPhone.replace(/\D/g, '').length >= 8;
+  const nowIso = new Date().toISOString();
+  const created: MerchantProduct[] = [];
+  const updated: Array<
+    Pick<
+      MerchantProduct,
+      'id' | 'category' | 'title' | 'unit' | 'price' | 'stockQuantity' | 'available' | 'shopPhone' | 'updatedAt'
+    >
+  > = [];
+
+  const CHUNK_SIZE = 40;
+  try {
+    for (let i = 0; i < items.length; i += CHUNK_SIZE) {
+      const chunk = items.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (let j = 0; j < chunk.length; j++) {
+        const entry = chunk[j];
+        const cleanPrice = Math.max(1, Math.min(5000000, Math.round(Number(entry.price) || 0)));
+        const cleanQty =
+          typeof entry.stockQuantity === 'number' && Number.isFinite(entry.stockQuantity)
+            ? Math.max(0, Math.min(100000, Math.round(entry.stockQuantity)))
+            : undefined;
+        const cleanTitle = clamp(entry.title, 140);
+        const cleanUnit = clamp(entry.unit, 40) || 'قطعة';
+        const cleanDesc = clamp(entry.description ?? '', 400);
+
+        if (entry.existingProductId) {
+          const updatePayload: Record<string, unknown> = {
+            category: entry.category,
+            title: cleanTitle,
+            unit: cleanUnit,
+            price: cleanPrice,
+            available: Boolean(entry.available),
+            updatedAt: serverTimestamp(),
+          };
+          if (cleanQty !== undefined) {
+            updatePayload.stockQuantity = cleanQty;
+          }
+          if (hasValidPhone) {
+            updatePayload.shopPhone = cleanShopPhone;
+          }
+          batch.update(doc(db, MERCHANT_PRODUCTS_COLLECTION, entry.existingProductId), updatePayload);
+          updated.push({
+            id: entry.existingProductId,
+            category: entry.category,
+            title: cleanTitle,
+            unit: cleanUnit,
+            price: cleanPrice,
+            stockQuantity: cleanQty,
+            available: Boolean(entry.available),
+            shopPhone: hasValidPhone ? cleanShopPhone : undefined,
+            updatedAt: nowIso,
+          });
+        } else {
+          const cleanId = `prd_${Date.now()}_${i + j}_${Math.floor(100 + Math.random() * 900)}`;
+          const payload: Record<string, unknown> = {
+            partnerId: clamp(partner.id, 128),
+            partnerAuthUid: clamp(authUid, 128),
+            shopName: clamp(partner.shopName, 120),
+            governorate: partner.governorate,
+            category: entry.category,
+            title: cleanTitle,
+            description: cleanDesc,
+            unit: cleanUnit,
+            price: cleanPrice,
+            available: Boolean(entry.available),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          };
+          if (cleanQty !== undefined) {
+            payload.stockQuantity = cleanQty;
+          }
+          if (hasValidPhone) {
+            payload.shopPhone = cleanShopPhone;
+          }
+          batch.set(doc(db, MERCHANT_PRODUCTS_COLLECTION, cleanId), payload);
+          created.push({
+            id: cleanId,
+            partnerId: payload.partnerId as string,
+            partnerAuthUid: payload.partnerAuthUid as string,
+            shopName: payload.shopName as string,
+            shopPhone: hasValidPhone ? cleanShopPhone : undefined,
+            governorate: partner.governorate,
+            category: entry.category,
+            title: cleanTitle,
+            description: cleanDesc,
+            unit: cleanUnit,
+            price: cleanPrice,
+            stockQuantity: cleanQty,
+            available: Boolean(entry.available),
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          });
+        }
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, MERCHANT_PRODUCTS_COLLECTION);
+  }
+  return { created, updated };
 }
 
 export async function syncPartnerShopPhoneToProducts(
@@ -2371,7 +2636,8 @@ export async function createStoreOrder(input: {
     orderPayload.shopPhone = cleanShopPhone;
   }
 
-  const currentUid = auth.currentUser?.uid;
+  const user = await ensureAnonymousUser();
+  const currentUid = user?.uid;
   if (currentUid && /^[a-zA-Z0-9_-]{1,128}$/.test(currentUid)) {
     orderPayload.customerUid = currentUid;
   }
@@ -2449,7 +2715,8 @@ export async function createStoreInvoiceOrders(input: {
   const invoiceCode = generateRefCode('INV');
   const paymentStatus: StorePaymentStatus =
     input.paymentMethod === 'cod' ? 'pending' : 'awaiting_verification';
-  const currentUid = auth.currentUser?.uid;
+  const user = await ensureAnonymousUser();
+  const currentUid = user?.uid;
   const hasValidUid = Boolean(currentUid && /^[a-zA-Z0-9_-]{1,128}$/.test(currentUid));
   const cleanPaymentRef = input.paymentRef?.trim() ? clamp(input.paymentRef, 80) : undefined;
   const proofData =
@@ -3197,4 +3464,692 @@ export function buildTechnicianInvoiceWhatsAppUrl(
   );
   return `https://wa.me/${formatEgyptIntl(order.phone)}?text=${encodeURIComponent(lines.join('\n'))}`;
 }
+
+// =====================================
+// Direct Printable Showroom Invoices
+// =====================================
+
+function mapPartnerInvoiceDoc(
+  id: string,
+  data: Record<string, unknown>
+): PartnerInvoice {
+  const rawItems = Array.isArray(data.items) ? data.items : [];
+  const items: PartnerInvoiceLine[] = rawItems.map((entry) => {
+    const rec = (entry ?? {}) as Record<string, unknown>;
+    return {
+      productId: rec.productId ? String(rec.productId) : undefined,
+      title: String(rec.title ?? ''),
+      unit: String(rec.unit ?? 'قطعة'),
+      quantity: typeof rec.quantity === 'number' ? rec.quantity : 1,
+      unitPrice: typeof rec.unitPrice === 'number' ? rec.unitPrice : 0,
+      lineTotal: typeof rec.lineTotal === 'number' ? rec.lineTotal : 0,
+    };
+  });
+  return {
+    id,
+    invoiceCode: String(data.invoiceCode ?? ''),
+    partnerId: String(data.partnerId ?? ''),
+    partnerAuthUid: String(data.partnerAuthUid ?? ''),
+    shopName: String(data.shopName ?? ''),
+    shopPhone: data.shopPhone ? String(data.shopPhone) : undefined,
+    customerName: String(data.customerName ?? ''),
+    customerPhone: data.customerPhone ? String(data.customerPhone) : undefined,
+    paymentMethod: (data.paymentMethod as StorePaymentMethod) ?? 'cod',
+    notes: String(data.notes ?? ''),
+    items,
+    totalAmount: typeof data.totalAmount === 'number' ? data.totalAmount : 0,
+    saleId: String(data.saleId ?? ''),
+    printedCount: typeof data.printedCount === 'number' ? data.printedCount : 0,
+    lastPrintedAt: data.lastPrintedAt ? toIsoString(data.lastPrintedAt) : undefined,
+    createdAt: toIsoString(data.createdAt),
+    updatedAt: toIsoString(data.updatedAt),
+  };
+}
+
+function generatePartnerInvoiceCode(): string {
+  const year = new Date().getFullYear();
+  const suffix = String(Math.floor(100000 + Math.random() * 900000));
+  return `INV-${year}-${suffix}`;
+}
+
+export async function createPartnerInvoiceAndSale(input: {
+  partner: Partner;
+  customerName: string;
+  customerPhone?: string;
+  paymentMethod: StorePaymentMethod;
+  notes?: string;
+  items: PartnerInvoiceLine[];
+}): Promise<{ invoice: PartnerInvoice; sale: PartnerSale }> {
+  const invId = `pinv_${Date.now()}_${Math.floor(100 + Math.random() * 900)}`;
+  const saleId = `ps_inv_${invId}`;
+  const invoiceCode = generatePartnerInvoiceCode();
+  const saleRefCode = generateRefCode('PT');
+  const authUid = input.partner.authUid ?? auth.currentUser?.uid ?? '';
+  const cleanShopPhone = normalizePhoneForStorage(input.partner.phone ?? '');
+  const cleanCustPhone = normalizePhoneForStorage(input.customerPhone ?? '');
+  const cleanCustName = clamp(input.customerName, 100);
+  const cleanShopName = clamp(input.partner.shopName, 120);
+  const cleanOwnerName = clamp(input.partner.ownerName, 100);
+  const cleanNotes = clamp(input.notes ?? '', 400);
+
+  const cleanedItems: PartnerInvoiceLine[] = input.items.slice(0, 60).map((line) => {
+    const qty = Math.max(1, Math.min(1000, Math.round(Number(line.quantity) || 1)));
+    const unitPrice = Math.max(1, Math.min(5000000, Math.round(Number(line.unitPrice) || 0)));
+    const item: PartnerInvoiceLine = {
+      title: clamp(line.title, 140),
+      unit: clamp(line.unit, 40) || 'قطعة',
+      quantity: qty,
+      unitPrice,
+      lineTotal: Math.round(qty * unitPrice),
+    };
+    if (line.productId) item.productId = clamp(line.productId, 128);
+    return item;
+  });
+
+  const totalAmount = cleanedItems.reduce((sum, item) => sum + item.lineTotal, 0);
+  const rate = Math.min(50, Math.max(0, Number(input.partner.commissionRate) || DEFAULT_PARTNER_COMMISSION_RATE));
+  const { appShare: companyShare } = extractBaseAndMarkup(totalAmount, rate);
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const nowIso = new Date().toISOString();
+
+  const saleDescription = clamp(
+    cleanedItems
+      .map((item) => `${item.title} ×${item.quantity}`)
+      .join('، '),
+    400
+  );
+
+  const invoicePayload: Record<string, unknown> = {
+    invoiceCode,
+    partnerId: clamp(input.partner.id, 128),
+    partnerAuthUid: clamp(authUid, 128),
+    shopName: cleanShopName,
+    customerName: cleanCustName,
+    paymentMethod: input.paymentMethod,
+    notes: cleanNotes,
+    items: cleanedItems,
+    totalAmount,
+    saleId,
+    printedCount: 0,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (cleanShopPhone.replace(/\D/g, '').length >= 8) {
+    invoicePayload.shopPhone = cleanShopPhone;
+  }
+  if (cleanCustPhone.replace(/\D/g, '').length >= 8) {
+    invoicePayload.customerPhone = cleanCustPhone;
+  }
+
+  const salePayload: Record<string, unknown> = {
+    referenceCode: saleRefCode,
+    partnerId: clamp(input.partner.id, 128),
+    partnerAuthUid: clamp(authUid, 128),
+    shopName: cleanShopName,
+    ownerName: cleanOwnerName,
+    customerName: cleanCustName,
+    invoiceRef: invoiceCode,
+    description: saleDescription,
+    saleDate: todayIso,
+    saleAmount: totalAmount,
+    commissionRate: rate,
+    companyShare,
+    status: 'pending_approval' as PartnerSaleStatus,
+    adminNote: `فاتورة مباشرة صادرة من المعرض (${invoiceCode})`,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, PARTNER_INVOICES_COLLECTION, invId), invoicePayload);
+    batch.set(doc(db, PARTNER_SALES_COLLECTION, saleId), salePayload);
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `${PARTNER_INVOICES_COLLECTION}/${invId}`);
+  }
+
+  const invoice: PartnerInvoice = {
+    id: invId,
+    invoiceCode,
+    partnerId: invoicePayload.partnerId as string,
+    partnerAuthUid: invoicePayload.partnerAuthUid as string,
+    shopName: cleanShopName,
+    shopPhone: invoicePayload.shopPhone ? (invoicePayload.shopPhone as string) : undefined,
+    customerName: cleanCustName,
+    customerPhone: invoicePayload.customerPhone ? (invoicePayload.customerPhone as string) : undefined,
+    paymentMethod: input.paymentMethod,
+    notes: cleanNotes,
+    items: cleanedItems,
+    totalAmount,
+    saleId,
+    printedCount: 0,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  const sale: PartnerSale = {
+    id: saleId,
+    referenceCode: saleRefCode,
+    partnerId: salePayload.partnerId as string,
+    partnerAuthUid: salePayload.partnerAuthUid as string,
+    shopName: cleanShopName,
+    ownerName: cleanOwnerName,
+    customerName: cleanCustName,
+    invoiceRef: invoiceCode,
+    description: saleDescription,
+    saleDate: todayIso,
+    saleAmount: totalAmount,
+    commissionRate: rate,
+    companyShare,
+    status: 'pending_approval',
+    adminNote: salePayload.adminNote as string,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  return { invoice, sale };
+}
+
+export async function markPartnerInvoicePrinted(invoiceId: string): Promise<void> {
+  const path = `${PARTNER_INVOICES_COLLECTION}/${invoiceId}`;
+  try {
+    await updateDoc(doc(db, PARTNER_INVOICES_COLLECTION, invoiceId), {
+      printedCount: increment(1),
+      lastPrintedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function fetchPartnerInvoicesForPartner(
+  partnerAuthUid: string
+): Promise<PartnerInvoice[]> {
+  try {
+    const q = query(
+      collection(db, PARTNER_INVOICES_COLLECTION),
+      where('partnerAuthUid', '==', partnerAuthUid),
+      limit(150)
+    );
+    const snapshot = await getDocs(q);
+    return snapshot.docs
+      .map((d) => mapPartnerInvoiceDoc(d.id, d.data()))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, PARTNER_INVOICES_COLLECTION);
+  }
+}
+
+export async function fetchAllPartnerInvoicesForAdmin(): Promise<PartnerInvoice[]> {
+  try {
+    const q = query(
+      collection(db, PARTNER_INVOICES_COLLECTION),
+      orderBy('createdAt', 'desc'),
+      limit(200)
+    );
+    const snapshot = await getDocs(q);
+    return snapshot.docs.map((d) => mapPartnerInvoiceDoc(d.id, d.data()));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, PARTNER_INVOICES_COLLECTION);
+  }
+}
+
+export function buildPartnerInvoiceWhatsAppUrl(invoice: PartnerInvoice): string {
+  const dateLabel = new Date(invoice.createdAt).toLocaleDateString('ar-EG');
+  const lines = [
+    `🧾 *فاتورة شراء — ${invoice.shopName}*`,
+    `عبر منصة الماسة للخدمات الفنية`,
+    '━━━━━━━━━━━━━━',
+    `رقم الفاتورة: ${invoice.invoiceCode}`,
+    `التاريخ: ${dateLabel}`,
+    `العميل: أ/ ${invoice.customerName}`,
+    `طريقة الدفع: ${STORE_PAYMENT_METHOD_LABELS[invoice.paymentMethod]}`,
+    '━━━━━━━━━━━━━━',
+    ...invoice.items.map(
+      (item, idx) =>
+        `${idx + 1}) ${item.title} — ${item.quantity} ${item.unit} × ${item.unitPrice.toLocaleString('ar-EG')} = ${item.lineTotal.toLocaleString('ar-EG')} ج.م`
+    ),
+    '━━━━━━━━━━━━━━',
+    `الإجمالي الكلي: *${invoice.totalAmount.toLocaleString('ar-EG')} ج.م*`,
+    ...(invoice.notes ? [`ملاحظات: ${invoice.notes}`] : []),
+    '',
+    'شكراً لتعاملكم معنا! 🌟',
+  ];
+  const target = invoice.customerPhone?.replace(/\D/g, '') ?? '';
+  if (target.length >= 8) {
+    return `https://wa.me/${formatEgyptIntl(target)}?text=${encodeURIComponent(lines.join('\n'))}`;
+  }
+  return `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
+}
+
+// =====================================
+// Real-Time Firestore Listeners (onSnapshot)
+// =====================================
+
+function mapServiceRequestDoc(id: string, data: Record<string, unknown>): ServiceRequest {
+  return {
+    id,
+    referenceCode: String(data.referenceCode ?? ''),
+    customerName: String(data.customerName ?? ''),
+    phone: String(data.phone ?? ''),
+    area: String(data.area ?? ''),
+    address: String(data.address ?? ''),
+    serviceId: String(data.serviceId ?? ''),
+    serviceTitle: String(data.serviceTitle ?? ''),
+    preferredDate: String(data.preferredDate ?? ''),
+    preferredSlot: String(data.preferredSlot ?? ''),
+    notes: String(data.notes ?? ''),
+    estimateSummary: data.estimateSummary ? String(data.estimateSummary) : undefined,
+    status: (data.status as RequestStatus) ?? 'pending',
+    source: (data.source as RequestSource) ?? 'web',
+    customerUid: data.customerUid ? String(data.customerUid) : undefined,
+    assignedTechnicianId: data.assignedTechnicianId ? String(data.assignedTechnicianId) : undefined,
+    assignedTechnicianAuthUid: data.assignedTechnicianAuthUid
+      ? String(data.assignedTechnicianAuthUid)
+      : undefined,
+    assignedTechnicianName: data.assignedTechnicianName
+      ? String(data.assignedTechnicianName)
+      : undefined,
+    assignedTechnicianPhone: data.assignedTechnicianPhone
+      ? String(data.assignedTechnicianPhone)
+      : undefined,
+    jobAmount: typeof data.jobAmount === 'number' ? data.jobAmount : undefined,
+    commissionRate: typeof data.commissionRate === 'number' ? data.commissionRate : undefined,
+    companyShare: typeof data.companyShare === 'number' ? data.companyShare : undefined,
+    commissionPaid: typeof data.commissionPaid === 'boolean' ? data.commissionPaid : false,
+    paymentNote: data.paymentNote ? String(data.paymentNote) : '',
+    acceptedByTech: Boolean(data.acceptedByTech),
+    paymentProofData: data.paymentProofData ? String(data.paymentProofData) : undefined,
+    paymentProofNote: data.paymentProofNote ? String(data.paymentProofNote) : '',
+    paymentProofStatus: (data.paymentProofStatus as PaymentProofStatus) ?? 'none',
+    createdAt: toIsoString(data.createdAt),
+    updatedAt: data.updatedAt ? toIsoString(data.updatedAt) : undefined,
+    syncedToCloud: true,
+  };
+}
+
+export function subscribeTechnicianProfile(
+  authUid: string,
+  onData: (tech: Technician | null) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const q = query(
+    collection(db, TECHNICIANS_COLLECTION),
+    where('authUid', '==', authUid),
+    limit(1)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      if (snap.empty) onData(null);
+      else onData(mapTechnicianDoc(snap.docs[0].id, snap.docs[0].data()));
+    },
+    (err) => onError?.(err)
+  );
+}
+
+export function subscribeOrdersForTechnician(
+  authUid: string,
+  onData: (orders: ServiceRequest[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const q = query(
+    collection(db, REQUESTS_COLLECTION),
+    where('assignedTechnicianAuthUid', '==', authUid),
+    limit(150)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapServiceRequestDoc(d.id, d.data()))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      onData(list);
+    },
+    (err) => onError?.(err)
+  );
+}
+
+export function subscribeOpenPublicOrders(
+  onData: (orders: PublicOrder[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const q = query(
+    collection(db, PUBLIC_ORDERS_COLLECTION),
+    where('status', '==', 'pending'),
+    limit(100)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapPublicOrderDoc(d.data(), d.id))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      onData(list);
+    },
+    (err) => onError?.(err)
+  );
+}
+
+export function subscribePartnerProfile(
+  authUid: string,
+  onData: (partner: Partner | null) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const q = query(
+    collection(db, PARTNERS_COLLECTION),
+    where('authUid', '==', authUid),
+    limit(1)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      if (snap.empty) onData(null);
+      else onData(mapPartnerDoc(snap.docs[0].id, snap.docs[0].data()));
+    },
+    (err) => onError?.(err)
+  );
+}
+
+export function subscribePartnerStoreOrders(
+  authUid: string,
+  onData: (orders: StoreOrder[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const q = query(
+    collection(db, STORE_ORDERS_COLLECTION),
+    where('partnerAuthUid', '==', authUid),
+    limit(150)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapStoreOrderDoc(d.id, d.data()))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      onData(list);
+    },
+    (err) => onError?.(err)
+  );
+}
+
+export function subscribePartnerSales(
+  authUid: string,
+  onData: (sales: PartnerSale[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const q = query(
+    collection(db, PARTNER_SALES_COLLECTION),
+    where('partnerAuthUid', '==', authUid),
+    limit(150)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapPartnerSaleDoc(d.id, d.data()))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      onData(list);
+    },
+    (err) => onError?.(err)
+  );
+}
+
+export function subscribePartnerProducts(
+  authUid: string,
+  onData: (products: MerchantProduct[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const q = query(
+    collection(db, MERCHANT_PRODUCTS_COLLECTION),
+    where('partnerAuthUid', '==', authUid),
+    limit(150)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapMerchantProductDoc(d.id, d.data()))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      onData(list);
+    },
+    (err) => onError?.(err)
+  );
+}
+
+export function subscribePartnerInvoices(
+  authUid: string,
+  onData: (invoices: PartnerInvoice[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const q = query(
+    collection(db, PARTNER_INVOICES_COLLECTION),
+    where('partnerAuthUid', '==', authUid),
+    limit(150)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapPartnerInvoiceDoc(d.id, d.data()))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      onData(list);
+    },
+    (err) => onError?.(err)
+  );
+}
+
+export function subscribeAllServiceRequestsForAdmin(
+  onData: (orders: ServiceRequest[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const q = query(
+    collection(db, REQUESTS_COLLECTION),
+    orderBy('createdAt', 'desc'),
+    limit(200)
+  );
+  return onSnapshot(
+    q,
+    (snap) => onData(snap.docs.map((d) => mapServiceRequestDoc(d.id, d.data()))),
+    (err) => onError?.(err)
+  );
+}
+
+export function subscribeAllStoreOrdersForAdmin(
+  onData: (orders: StoreOrder[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const q = query(
+    collection(db, STORE_ORDERS_COLLECTION),
+    orderBy('createdAt', 'desc'),
+    limit(200)
+  );
+  return onSnapshot(
+    q,
+    (snap) => onData(snap.docs.map((d) => mapStoreOrderDoc(d.id, d.data()))),
+    (err) => onError?.(err)
+  );
+}
+
+export function subscribeAllPartnerSalesForAdmin(
+  onData: (sales: PartnerSale[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const q = query(
+    collection(db, PARTNER_SALES_COLLECTION),
+    orderBy('createdAt', 'desc'),
+    limit(200)
+  );
+  return onSnapshot(
+    q,
+    (snap) => onData(snap.docs.map((d) => mapPartnerSaleDoc(d.id, d.data()))),
+    (err) => onError?.(err)
+  );
+}
+
+export function subscribeAllPartnerInvoicesForAdmin(
+  onData: (invoices: PartnerInvoice[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const q = query(
+    collection(db, PARTNER_INVOICES_COLLECTION),
+    orderBy('createdAt', 'desc'),
+    limit(200)
+  );
+  return onSnapshot(
+    q,
+    (snap) => onData(snap.docs.map((d) => mapPartnerInvoiceDoc(d.id, d.data()))),
+    (err) => onError?.(err)
+  );
+}
+
+// =====================================
+// Customer Self-Cancellation (Owner Only)
+// =====================================
+
+export async function cancelServiceRequestByCustomer(
+  order: Pick<
+    ServiceRequest,
+    'id' | 'referenceCode' | 'customerUid' | 'status' | 'acceptedByTech'
+  >
+): Promise<void> {
+  try {
+    await auth.authStateReady();
+  } catch {
+    // Proceed to check currentUser
+  }
+  const activeUser = auth.currentUser;
+  const uid = activeUser?.uid;
+  if (!activeUser || !uid) {
+    throw new Error('AUTH_REQUIRED');
+  }
+  if (!order.customerUid || order.customerUid !== uid) {
+    throw new Error('NOT_OWNER');
+  }
+  if (!canCustomerCancelOrder(order)) {
+    throw new Error('CANNOT_CANCEL_STARTED');
+  }
+  try {
+    await activeUser.getIdToken();
+  } catch {
+    // Let Firestore SDK handle token refresh
+  }
+  const path = `${REQUESTS_COLLECTION}/${order.id}`;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, REQUESTS_COLLECTION, order.id), {
+      status: 'cancelled' as RequestStatus,
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, TRACKING_COLLECTION, order.referenceCode), {
+      status: 'cancelled' as RequestStatus,
+      updatedAt: serverTimestamp(),
+    });
+    try {
+      const pubRef = doc(db, PUBLIC_ORDERS_COLLECTION, order.referenceCode);
+      const pubSnap = await getDoc(pubRef);
+      if (pubSnap.exists()) {
+        batch.update(pubRef, {
+          status: 'cancelled' as RequestStatus,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch {
+      // Legacy orders may not have a public_orders doc
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+// =====================================
+// Dynamic Calculator Pricing (Firestore: app_settings/calculator_pricing)
+// =====================================
+
+const APP_SETTINGS_COLLECTION = 'app_settings';
+const CALCULATOR_PRICING_DOC_ID = 'calculator_pricing';
+
+function clampNumber(val: unknown, fallback: number, min: number, max: number): number {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, num));
+}
+
+function mapCalculatorPricingDoc(data?: Record<string, unknown>): CalculatorPricingConfig {
+  if (!data) return { ...DEFAULT_CALCULATOR_PRICING };
+  const d = DEFAULT_CALCULATOR_PRICING;
+  return {
+    bathroomRoughIn: Math.round(clampNumber(data.bathroomRoughIn, d.bathroomRoughIn, 100, 1_000_000)),
+    bathroomFullFinishing: Math.round(clampNumber(data.bathroomFullFinishing, d.bathroomFullFinishing, 100, 1_000_000)),
+    kitchenRoughIn: Math.round(clampNumber(data.kitchenRoughIn, d.kitchenRoughIn, 100, 1_000_000)),
+    kitchenFullFinishing: Math.round(clampNumber(data.kitchenFullFinishing, d.kitchenFullFinishing, 100, 1_000_000)),
+    apartmentMultiplier: Math.round(clampNumber(data.apartmentMultiplier, d.apartmentMultiplier, 0.5, 5) * 100) / 100,
+    villaMultiplier: Math.round(clampNumber(data.villaMultiplier, d.villaMultiplier, 0.5, 5) * 100) / 100,
+    commercialMultiplier: Math.round(clampNumber(data.commercialMultiplier, d.commercialMultiplier, 0.5, 5) * 100) / 100,
+    economyMultiplier: Math.round(clampNumber(data.economyMultiplier, d.economyMultiplier, 0.5, 5) * 100) / 100,
+    standardMultiplier: Math.round(clampNumber(data.standardMultiplier, d.standardMultiplier, 0.5, 5) * 100) / 100,
+    luxuryMultiplier: Math.round(clampNumber(data.luxuryMultiplier, d.luxuryMultiplier, 0.5, 5) * 100) / 100,
+    maxSpreadFactor: Math.round(clampNumber(data.maxSpreadFactor, d.maxSpreadFactor, 1, 3) * 100) / 100,
+    updatedAt: data.updatedAt ? toIsoString(data.updatedAt) : undefined,
+  };
+}
+
+export async function fetchCalculatorPricing(): Promise<CalculatorPricingConfig> {
+  try {
+    const snap = await getDoc(doc(db, APP_SETTINGS_COLLECTION, CALCULATOR_PRICING_DOC_ID));
+    if (!snap.exists()) return { ...DEFAULT_CALCULATOR_PRICING };
+    return mapCalculatorPricingDoc(snap.data());
+  } catch {
+    return { ...DEFAULT_CALCULATOR_PRICING };
+  }
+}
+
+export function subscribeCalculatorPricing(
+  onData: (config: CalculatorPricingConfig) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const ref = doc(db, APP_SETTINGS_COLLECTION, CALCULATOR_PRICING_DOC_ID);
+  return onSnapshot(
+    ref,
+    (snap) => {
+      onData(snap.exists() ? mapCalculatorPricingDoc(snap.data()) : { ...DEFAULT_CALCULATOR_PRICING });
+    },
+    (err) => onError?.(err)
+  );
+}
+
+export async function saveCalculatorPricing(
+  config: Omit<CalculatorPricingConfig, 'updatedAt'>
+): Promise<CalculatorPricingConfig> {
+  const normalized = mapCalculatorPricingDoc(config as unknown as Record<string, unknown>);
+  const path = `${APP_SETTINGS_COLLECTION}/${CALCULATOR_PRICING_DOC_ID}`;
+  const payload = {
+    bathroomRoughIn: normalized.bathroomRoughIn,
+    bathroomFullFinishing: normalized.bathroomFullFinishing,
+    kitchenRoughIn: normalized.kitchenRoughIn,
+    kitchenFullFinishing: normalized.kitchenFullFinishing,
+    apartmentMultiplier: normalized.apartmentMultiplier,
+    villaMultiplier: normalized.villaMultiplier,
+    commercialMultiplier: normalized.commercialMultiplier,
+    economyMultiplier: normalized.economyMultiplier,
+    standardMultiplier: normalized.standardMultiplier,
+    luxuryMultiplier: normalized.luxuryMultiplier,
+    maxSpreadFactor: normalized.maxSpreadFactor,
+    updatedAt: serverTimestamp(),
+  };
+  try {
+    await setDoc(doc(db, APP_SETTINGS_COLLECTION, CALCULATOR_PRICING_DOC_ID), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+  return {
+    ...normalized,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+
 

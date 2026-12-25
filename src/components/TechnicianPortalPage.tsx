@@ -61,6 +61,9 @@ import {
   fetchTechnicianProfileByAuthUid,
   submitTechnicianBid,
   submitTechnicianPaymentProof,
+  subscribeOpenPublicOrders,
+  subscribeOrdersForTechnician,
+  subscribeTechnicianProfile,
   toggleTechnicianOwnAvailability,
   updateServiceRequestStatusInFirestore,
 } from '../services/requestsApi';
@@ -183,9 +186,9 @@ export function TechnicianPortalPage({
   }, []);
 
   useEffect(() => {
-    if (authReady && user) {
+    if (authReady && user && !user.isAnonymous) {
       void loadPortalData(user.uid);
-    } else if (authReady && !user) {
+    } else if (authReady && (!user || user.isAnonymous)) {
       setProfile(null);
       setOrders([]);
       setReviews([]);
@@ -193,6 +196,42 @@ export function TechnicianPortalPage({
       setMyBidsMap({});
     }
   }, [authReady, user, loadPortalData]);
+
+  // Real-time listeners so technicians see order status and assignment updates immediately
+  const techUid = user && !user.isAnonymous ? user.uid : '';
+  const isTechApproved =
+    profile?.registrationStatus === 'approved' && profile?.accountActive !== false;
+
+  useEffect(() => {
+    if (!authReady || !techUid) return;
+    const unsubProfile = subscribeTechnicianProfile(
+      techUid,
+      (nextProfile) => {
+        if (nextProfile) setProfile(nextProfile);
+      },
+      () => {}
+    );
+    return () => {
+      unsubProfile();
+    };
+  }, [authReady, techUid]);
+
+  useEffect(() => {
+    if (!authReady || !techUid || !isTechApproved) return;
+    const unsubOrders = subscribeOrdersForTechnician(
+      techUid,
+      (nextOrders) => setOrders(nextOrders),
+      () => {}
+    );
+    const unsubOpen = subscribeOpenPublicOrders(
+      (nextOpen) => setOpenOrders(nextOpen),
+      () => {}
+    );
+    return () => {
+      unsubOrders();
+      unsubOpen();
+    };
+  }, [authReady, techUid, isTechApproved]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -555,7 +594,7 @@ export function TechnicianPortalPage({
               <Loader2 className="w-5 h-5 animate-spin text-[#0F766E]" />
               <span>جاري التحميل...</span>
             </div>
-          ) : !user ? (
+          ) : !user || user.isAnonymous ? (
             <div className="max-w-md mx-auto py-6 space-y-5">
               <div className="text-center space-y-1.5">
                 <h2 className="text-xl font-bold text-[#0F2A2E]">
@@ -1465,14 +1504,14 @@ export function TechnicianPortalPage({
           aria-label="فاتورة العميل"
         >
           <div className="bg-white border border-[#E5E0D5] rounded-2xl w-full max-w-lg shadow-xl overflow-hidden max-h-[92vh] overflow-y-auto">
-            <div className="p-5 sm:p-6 space-y-5">
+            <div id="printable-invoice" className="p-5 sm:p-6 space-y-5 bg-white">
               <div className="flex items-start justify-between gap-3 border-b border-[#E5E0D5] pb-4">
                 <BrandLogo size="md" showSubtitle />
                 <button
                   type="button"
                   onClick={() => setInvoiceOrder(null)}
                   aria-label="إغلاق الفاتورة"
-                  className="print:hidden w-9 h-9 inline-flex items-center justify-center rounded-lg text-[#5B6B6D] hover:bg-[#FAF9F6] cursor-pointer"
+                  className="no-print print:hidden w-9 h-9 inline-flex items-center justify-center rounded-lg text-[#5B6B6D] hover:bg-[#FAF9F6] cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1510,7 +1549,7 @@ export function TechnicianPortalPage({
                 </div>
               </div>
 
-              <div className="space-y-3 print:hidden">
+              <div className="space-y-3 no-print print:hidden">
                 <div>
                   <label
                     htmlFor="invoice-amount"
@@ -1555,7 +1594,7 @@ export function TechnicianPortalPage({
               </div>
 
               {invoiceNotes.trim() && (
-                <p className="hidden print:block text-xs text-[#5B6B6D]">
+                <p className="text-xs text-[#5B6B6D]">
                   تفاصيل: {invoiceNotes.trim()}
                 </p>
               )}
@@ -1564,7 +1603,7 @@ export function TechnicianPortalPage({
                 شكراً لاختياركم الماسة للخدمات الفنية · يمكنكم تقييم الخدمة من صفحة متابعة الطلب.
               </p>
 
-              <div className="flex flex-wrap items-center justify-end gap-2 print:hidden pt-1">
+              <div className="flex flex-wrap items-center justify-end gap-2 no-print print:hidden pt-1">
                 <button
                   type="button"
                   onClick={() => window.print()}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { X, Copy, Check, Trash2, MessageCircle } from 'lucide-react';
+import { X, Copy, Check, Trash2, MessageCircle, Loader2, AlertTriangle } from 'lucide-react';
 import {
+  canCustomerCancelOrder,
   RequestStatus,
   ServiceRequest,
   STATUS_LABELS,
@@ -11,8 +12,9 @@ import { buildWhatsAppOrderUrl } from '../services/requestsApi';
 interface MyRequestsModalProps {
   isOpen: boolean;
   requests: ServiceRequest[];
+  subtitleText?: string;
   onClose: () => void;
-  onCancelRequest: (id: string) => void;
+  onCancelRequest: (req: ServiceRequest) => Promise<{ ok: boolean; error?: string }>;
   onDeleteRequest: (id: string) => void;
   onBookNew: () => void;
 }
@@ -22,6 +24,7 @@ type FilterOption = 'all' | RequestStatus;
 export function MyRequestsModal({
   isOpen,
   requests,
+  subtitleText,
   onClose,
   onCancelRequest,
   onDeleteRequest,
@@ -29,6 +32,29 @@ export function MyRequestsModal({
 }: MyRequestsModalProps) {
   const [filter, setFilter] = useState<FilterOption>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [cancelError, setCancelError] = useState<{ id: string; message: string } | null>(
+    null
+  );
+
+  const handleConfirmCancel = async (req: ServiceRequest) => {
+    setCancellingId(req.id);
+    setCancelError(null);
+    try {
+      const result = await onCancelRequest(req);
+      if (result.ok) {
+        setConfirmCancelId(null);
+      } else {
+        setCancelError({
+          id: req.id,
+          message: result.error || 'تعذر إلغاء الطلب حالياً. حاول مرة أخرى.',
+        });
+      }
+    } finally {
+      setCancellingId(null);
+    }
+  };
 
   useEffect(() => {
     if (!isOpen) return;
@@ -89,7 +115,7 @@ export function MyRequestsModal({
               طلباتي المسجلة
             </h3>
             <p className="text-xs text-[#526071] mt-0.5 tabular-nums">
-              الطلبات المرسلة من هذا الجهاز: {requests.length}
+              {subtitleText || `الطلبات المرسلة من هذا الجهاز: ${requests.length}`}
             </p>
           </div>
           <button
@@ -227,7 +253,52 @@ export function MyRequestsModal({
                     </p>
                   )}
 
-                  <div className="flex flex-wrap items-center gap-4 pt-1">
+                  {cancelError?.id === req.id && (
+                    <div
+                      role="alert"
+                      className="text-xs text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3 py-2"
+                    >
+                      {cancelError.message}
+                    </div>
+                  )}
+
+                  {confirmCancelId === req.id && canCustomerCancelOrder(req) && (
+                    <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] space-y-2.5">
+                      <div className="flex items-start gap-2 text-xs text-[#991B1B]">
+                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                        <span className="leading-relaxed font-medium">
+                          تأكيد إلغاء الطلب نهائياً؟ سيتم تحديث حالته إلى «ملغي» لدى الإدارة
+                          والفنيين.
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={cancellingId === req.id}
+                          onClick={() => void handleConfirmCancel(req)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-lg cursor-pointer disabled:opacity-60"
+                        >
+                          {cancellingId === req.id && (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                          )}
+                          <span>تأكيد الإلغاء</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={cancellingId === req.id}
+                          onClick={() => {
+                            setConfirmCancelId(null);
+                            setCancelError(null);
+                          }}
+                          className="px-3 py-1.5 text-xs font-semibold text-[#334155] bg-white border border-[#CBD5E1] hover:bg-[#F8FAFC] rounded-lg cursor-pointer disabled:opacity-60"
+                        >
+                          تراجع
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
                     <a
                       href={buildWhatsAppOrderUrl(req)}
                       target="_blank"
@@ -237,23 +308,28 @@ export function MyRequestsModal({
                       <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>إرسال عبر واتساب ({WHATSAPP_DISPLAY})</span>
                     </a>
-                    {req.status === 'pending' && (
+                    {canCustomerCancelOrder(req) && confirmCancelId !== req.id && (
                       <button
                         type="button"
-                        onClick={() => onCancelRequest(req.id)}
-                        className="text-xs font-semibold text-[#B91C1C] hover:underline cursor-pointer"
+                        onClick={() => {
+                          setCancelError(null);
+                          setConfirmCancelId(req.id);
+                        }}
+                        className="inline-flex items-center px-3 py-1 text-xs font-bold text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] rounded-lg cursor-pointer"
                       >
-                        إلغاء الطلب محلياً
+                        إلغاء الطلب
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => onDeleteRequest(req.id)}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[#526071] hover:text-[#0B192C] cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>حذف من السجل المحلي</span>
-                    </button>
+                    {!req.syncedToCloud && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteRequest(req.id)}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#526071] hover:text-[#0B192C] cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>حذف من السجل المحلي</span>
+                      </button>
+                    )}
                   </div>
                 </article>
               ))}

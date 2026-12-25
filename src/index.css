@@ -96,10 +96,13 @@
     visibility: hidden;
   }
   #printable-contract,
-  #printable-contract * {
+  #printable-contract *,
+  #printable-invoice,
+  #printable-invoice * {
     visibility: visible;
   }
-  #printable-contract {
+  #printable-contract,
+  #printable-invoice {
     position: fixed;
     inset: 0;
     width: 100%;

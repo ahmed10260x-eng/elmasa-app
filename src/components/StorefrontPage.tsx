@@ -6,6 +6,7 @@ import {
   Plus,
   Search,
   ShoppingBag,
+  Sparkles,
   Star,
   Store,
   X,
@@ -21,6 +22,7 @@ import {
   fetchPublicMerchantReviews,
 } from '../services/requestsApi';
 import { StoreCartItem, StoreInvoiceModal } from './StoreInvoiceModal';
+import { ListScannerModal } from './ListScannerModal';
 
 const CART_STORAGE_KEY = 'almasa_store_cart_v1';
 
@@ -87,6 +89,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
 
   const [cart, setCart] = useState<StoreCartItem[]>(() => loadStoredCart());
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
 
   const [reviewsShop, setReviewsShop] = useState<{
     partnerId: string;
@@ -273,6 +276,14 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setScannerOpen(true)}
+            className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-[#B45309] hover:bg-[#92400E] text-white text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>صوّر كشف السباك</span>
+          </button>
           <button
             type="button"
             onClick={() => setInvoiceModalOpen(true)}
@@ -589,6 +600,30 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
           </div>
         </div>
       )}
+
+      <ListScannerModal
+        isOpen={scannerOpen}
+        products={products}
+        onClose={() => setScannerOpen(false)}
+        onAddMatchedToCart={(entries) => {
+          setCart((prev) => {
+            const next = [...prev];
+            for (const entry of entries) {
+              const idx = next.findIndex((i) => i.product.id === entry.product.id);
+              if (idx === -1) {
+                next.push({ product: entry.product, quantity: entry.quantity });
+              } else {
+                next[idx] = {
+                  product: entry.product,
+                  quantity: Math.min(1000, next[idx].quantity + entry.quantity),
+                };
+              }
+            }
+            return next;
+          });
+          setInvoiceModalOpen(true);
+        }}
+      />
     </section>
   );
 };

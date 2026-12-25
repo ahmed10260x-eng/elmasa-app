@@ -6,9 +6,14 @@ import {
   inMemoryPersistence,
   createUserWithEmailAndPassword,
   EmailAuthProvider,
+  linkWithPopup,
   reauthenticateWithCredential,
+  signInAnonymously,
+  signInWithCredential,
+  signInWithPopup,
   signOut,
   updatePassword,
+  User,
 } from 'firebase/auth';
 import {
   doc,
@@ -27,9 +32,156 @@ const app = getApps().some((a) => a.name === '[DEFAULT]')
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 export const ADMIN_EMAIL = 'ahmed10260x@gmail.com';
 export const AUTH_EMAIL_DOMAIN = 'almasa.app';
 export const DEFAULT_ADMIN_USERNAME = 'ahmed10260';
+
+let pendingAnonymousSignIn: Promise<User | null> | null = null;
+let lastAnonymousAuthErrorCode: string | null = null;
+
+export function getLastAnonymousAuthErrorCode(): string | null {
+  return lastAnonymousAuthErrorCode;
+}
+
+/**
+ * Ensures there is an active Firebase Auth session (registered or anonymous)
+ * and its ID token is ready BEFORE reading or writing customer-owned Firestore orders.
+ * Deduplicates concurrent calls so a single browser session never mints two anonymous UIDs.
+ */
+export async function ensureAnonymousUser(): Promise<User | null> {
+  try {
+    await auth.authStateReady();
+  } catch {
+    // Proceed to check currentUser
+  }
+
+  if (auth.currentUser) {
+    lastAnonymousAuthErrorCode = null;
+    try {
+      await auth.currentUser.getIdToken();
+    } catch {
+      // Token refresh will be attempted by Firestore SDK
+    }
+    return auth.currentUser;
+  }
+
+  if (pendingAnonymousSignIn) {
+    return pendingAnonymousSignIn;
+  }
+
+  pendingAnonymousSignIn = (async () => {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const credential = await signInAnonymously(auth);
+        lastAnonymousAuthErrorCode = null;
+        await credential.user.getIdToken();
+        return credential.user;
+      } catch (err) {
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code?: unknown }).code)
+            : '';
+        lastAnonymousAuthErrorCode = code || 'unknown';
+        if (code === 'auth/network-request-failed' && attempt === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 600));
+          continue;
+        }
+        if (
+          code === 'auth/operation-not-allowed' ||
+          code === 'auth/admin-restricted-operation'
+        ) {
+          console.warn(
+            'Firebase Anonymous Auth is not enabled in Firebase Console (Authentication -> Sign-in method -> Anonymous).'
+          );
+        } else {
+          console.warn('Anonymous sign-in unavailable:', code || err);
+        }
+        return null;
+      }
+    }
+    return null;
+  })().finally(() => {
+    pendingAnonymousSignIn = null;
+  });
+
+  return pendingAnonymousSignIn;
+}
+
+export function detectInAppBrowser(): { isInApp: boolean; appName: string } {
+  if (typeof navigator === 'undefined') return { isInApp: false, appName: '' };
+  const ua = navigator.userAgent || '';
+  if (/FBAN|FBAV|FB_IAB|FBIOS|FB4A/i.test(ua)) return { isInApp: true, appName: 'فيسبوك' };
+  if (/Instagram/i.test(ua)) return { isInApp: true, appName: 'إنستجرام' };
+  if (/Messenger|Orca/i.test(ua)) return { isInApp: true, appName: 'ماسنجر' };
+  if (/TikTok|BytedanceWebview/i.test(ua)) return { isInApp: true, appName: 'تيك توك' };
+  if (/Snapchat/i.test(ua)) return { isInApp: true, appName: 'سناب شات' };
+  if (/WhatsApp/i.test(ua)) return { isInApp: true, appName: 'واتساب' };
+  if (/; wv\)|WebView/i.test(ua)) return { isInApp: true, appName: 'المتصفح الداخلي' };
+  return { isInApp: false, appName: '' };
+}
+
+export function getOpenInChromeUrl(): string | null {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return null;
+  const isAndroid = /Android/i.test(navigator.userAgent || '');
+  if (!isAndroid) return null;
+  const { host, pathname, search, hash } = window.location;
+  return `intent://${host}${pathname}${search}${hash}#Intent;scheme=https;package=com.android.chrome;end`;
+}
+
+/**
+ * Signs in with Google while upgrading an active anonymous guest session
+ * (keeping the exact same UID so all previous guest orders stay linked).
+ * If that Google account already exists in Firebase Auth, signs into it directly.
+ */
+export async function signInOrLinkWithGoogle(): Promise<{
+  user: User;
+  linkedFromAnonymous: boolean;
+  switchedToExistingAccount: boolean;
+}> {
+  const current = auth.currentUser;
+  if (current && current.isAnonymous) {
+    try {
+      const linked = await linkWithPopup(current, googleProvider);
+      return {
+        user: linked.user,
+        linkedFromAnonymous: true,
+        switchedToExistingAccount: false,
+      };
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      if (code === 'auth/credential-already-in-use') {
+        const cred = GoogleAuthProvider.credentialFromError(
+          err as Parameters<typeof GoogleAuthProvider.credentialFromError>[0]
+        );
+        if (cred) {
+          const result = await signInWithCredential(auth, cred);
+          return {
+            user: result.user,
+            linkedFromAnonymous: false,
+            switchedToExistingAccount: true,
+          };
+        }
+        const result = await signInWithPopup(auth, googleProvider);
+        return {
+          user: result.user,
+          linkedFromAnonymous: false,
+          switchedToExistingAccount: true,
+        };
+      }
+      throw err;
+    }
+  }
+  const result = await signInWithPopup(auth, googleProvider);
+  return {
+    user: result.user,
+    linkedFromAnonymous: false,
+    switchedToExistingAccount: false,
+  };
+}
 
 export function normalizeUsername(raw: string): string {
   return raw.trim().toLowerCase();
@@ -207,6 +359,43 @@ export function mapAuthErrorMessage(error: unknown): string {
     return 'هذا الحساب مسجل عبر Google — يمكنك تغيير كلمة المرور من إعدادات حساب Google.';
   }
   return 'تعذر إتمام العملية حالياً. تأكد من الاتصال بالإنترنت وحاول مرة أخرى.';
+}
+
+export function mapGoogleAuthErrorMessage(error: unknown): string {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code)
+      : '';
+  const hostname =
+    typeof window !== 'undefined' ? window.location.hostname : '';
+
+  if (code === 'auth/unauthorized-domain') {
+    return `نطاق التطبيق الحالي غير مصرح به في Firebase Authentication (${hostname}). أضفه من: Firebase Console ← Authentication ← Settings ← Authorized domains.`;
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'المتصفح حجب نافذة تسجيل الدخول المنبثقة. اسمح بالنوافذ المنبثقة (Pop-ups) لهذا الموقع أو افتح التطبيق في تبويب مستقل ثم حاول مرة أخرى.';
+  }
+  if (code === 'auth/popup-closed-by-user') {
+    return 'تم إغلاق نافذة تسجيل الدخول بحساب Google قبل إتمام العملية. حاول مرة أخرى.';
+  }
+  if (code === 'auth/cancelled-popup-request') {
+    return 'تم إلغاء محاولة الدخول السابقة. اضغط على زر دخول Google مرة أخرى.';
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'تسجيل الدخول بحساب Google غير مفعّل في Firebase Console (Authentication ← Sign-in method ← Google).';
+  }
+  if (code === 'auth/account-exists-with-different-credential') {
+    return 'هذا البريد مسجل بطريقة دخول أخرى. استخدم اسم المستخدم وكلمة المرور أو حساب Google مختلف.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'تعذر الاتصال بخوادم Google. تأكد من الاتصال بالإنترنت وحاول مرة أخرى.';
+  }
+  if (code === 'auth/internal-error') {
+    return 'حدث خطأ مؤقت من Google أثناء فتح نافذة الدخول. جرّب فتح التطبيق في تبويب جديد وحاول مرة أخرى.';
+  }
+  return code
+    ? `تعذر تسجيل الدخول بحساب Google (رمز الخطأ: ${code}).`
+    : 'تعذر تسجيل الدخول بحساب Google. تأكد من السماح بالنوافذ المنبثقة وحاول مرة أخرى.';
 }
 
 export enum OperationType {

@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
 import {
+  AlertTriangle,
   CheckCircle2,
   Loader2,
   MessageCircle,
@@ -8,10 +10,13 @@ import {
   Store,
   UserCheck,
 } from 'lucide-react';
+import { auth } from '../firebase';
 import {
+  canCustomerCancelOrder,
   OrderBid,
   OrderTrackingInfo,
   RequestStatus,
+  ServiceRequest,
   STATUS_LABELS,
   STORE_ORDER_STATUS_LABELS,
   StoreOrderStatus,
@@ -21,8 +26,10 @@ import {
 import {
   acceptTechnicianBid,
   buildWhatsAppDirectUrl,
+  cancelServiceRequestByCustomer,
   fetchBidsForOrder,
   fetchOrderTracking,
+  fetchOwnedOrderByRefCode,
   fetchStoreOrderTracking,
   submitMerchantReview,
   submitTechnicianReview,
@@ -58,16 +65,27 @@ function getStoreStepIndex(status: StoreOrderStatus): number {
 
 interface TrackOrderPageProps {
   initialCode?: string;
+  onOrderCancelled?: (requestId: string) => void;
 }
 
-export function TrackOrderPage({ initialCode = '' }: TrackOrderPageProps) {
+export function TrackOrderPage({
+  initialCode = '',
+  onOrderCancelled,
+}: TrackOrderPageProps) {
   const [code, setCode] = useState(initialCode);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
+  const [currentUid, setCurrentUid] = useState<string | null>(
+    auth.currentUser?.uid ?? null
+  );
 
   // Service order state (MS-)
   const [tracking, setTracking] = useState<OrderTrackingInfo | null>(null);
+  const [ownedOrder, setOwnedOrder] = useState<ServiceRequest | null>(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const [bids, setBids] = useState<OrderBid[]>([]);
   const [acceptingBidId, setAcceptingBidId] = useState<string | null>(null);
   const [bidError, setBidError] = useState<string | null>(null);
@@ -84,11 +102,42 @@ export function TrackOrderPage({ initialCode = '' }: TrackOrderPageProps) {
   const [ratingError, setRatingError] = useState<string | null>(null);
   const [ratingDone, setRatingDone] = useState(false);
 
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      setCurrentUid(user?.uid ?? null);
+    });
+    return unsub;
+  }, []);
+
+  const refreshOwnership = useCallback(async (refCode: string, uid: string | null) => {
+    if (!uid) {
+      setOwnedOrder(null);
+      return;
+    }
+    try {
+      const mine = await fetchOwnedOrderByRefCode(refCode, uid);
+      setOwnedOrder(mine);
+    } catch {
+      setOwnedOrder(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!tracking) {
+      setOwnedOrder(null);
+      return;
+    }
+    void refreshOwnership(tracking.referenceCode, currentUid);
+  }, [tracking?.referenceCode, currentUid, refreshOwnership]);
+
   const runLookup = async (rawCode: string) => {
     const clean = rawCode.trim().toUpperCase();
     setError(null);
     setNotFound(false);
     setTracking(null);
+    setOwnedOrder(null);
+    setConfirmCancel(false);
+    setCancelError(null);
     setStoreTracking(null);
     setBids([]);
     setBidError(null);
@@ -114,6 +163,9 @@ export function TrackOrderPage({ initialCode = '' }: TrackOrderPageProps) {
           setNotFound(true);
         } else {
           setTracking(result);
+          if (auth.currentUser?.uid) {
+            void refreshOwnership(clean, auth.currentUser.uid);
+          }
           if (result.status === 'pending' || result.acceptedBidId) {
             try {
               const incomingBids = await fetchBidsForOrder(clean);
@@ -144,6 +196,39 @@ export function TrackOrderPage({ initialCode = '' }: TrackOrderPageProps) {
       void runLookup(initialCode);
     }
   }, [initialCode]);
+
+  const handleConfirmCancelOrder = async () => {
+    if (!ownedOrder || !tracking) return;
+    setCancelling(true);
+    setCancelError(null);
+    try {
+      await cancelServiceRequestByCustomer({
+        id: ownedOrder.id,
+        referenceCode: ownedOrder.referenceCode,
+        customerUid: ownedOrder.customerUid,
+        status: tracking.status,
+        acceptedByTech: tracking.acceptedByTech,
+      });
+      setTracking((prev) => (prev ? { ...prev, status: 'cancelled' } : prev));
+      setOwnedOrder((prev) => (prev ? { ...prev, status: 'cancelled' } : prev));
+      setBids([]);
+      setConfirmCancel(false);
+      onOrderCancelled?.(ownedOrder.id);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg === 'AUTH_REQUIRED') {
+        setCancelError('يجب تسجيل الدخول بالحساب صاحب الطلب لإلغائه.');
+      } else if (msg === 'NOT_OWNER') {
+        setCancelError('لا يمكنك إلغاء طلب يخص حساباً آخر.');
+      } else if (msg === 'CANNOT_CANCEL_STARTED') {
+        setCancelError('لا يمكن إلغاء الطلب إلا وهو قيد المراجعة فقط.');
+      } else {
+        setCancelError('تعذر إلغاء الطلب حالياً. حاول مرة أخرى.');
+      }
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -364,6 +449,74 @@ export function TrackOrderPage({ initialCode = '' }: TrackOrderPageProps) {
                 })}
               </ol>
             )}
+
+            {/* Owner-only order cancellation before execution starts */}
+            {ownedOrder &&
+              canCustomerCancelOrder(tracking) &&
+              canCustomerCancelOrder(ownedOrder) && (
+                <div className="pt-2 border-t border-[#E5E0D5] space-y-3">
+                  {cancelError && (
+                    <p
+                      role="alert"
+                      className="text-xs text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3 py-2"
+                    >
+                      {cancelError}
+                    </p>
+                  )}
+
+                  {confirmCancel ? (
+                    <div className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] space-y-3">
+                      <div className="flex items-start gap-2 text-xs sm:text-sm text-[#991B1B]">
+                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                        <span className="leading-relaxed font-medium">
+                          تأكيد إلغاء الطلب نهائياً؟ سيتم تحديث حالته إلى «ملغي» لدى الإدارة
+                          والفنيين.
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={cancelling}
+                          onClick={() => void handleConfirmCancelOrder()}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-lg cursor-pointer disabled:opacity-60"
+                        >
+                          {cancelling && (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                          )}
+                          <span>تأكيد الإلغاء</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={cancelling}
+                          onClick={() => {
+                            setConfirmCancel(false);
+                            setCancelError(null);
+                          }}
+                          className="px-4 py-2 text-xs font-semibold text-[#334155] bg-white border border-[#CBD5E1] hover:bg-[#F8FAFC] rounded-lg cursor-pointer disabled:opacity-60"
+                        >
+                          تراجع
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs text-[#5B6B6D]">
+                        يمكنك إلغاء طلبك قبل بدء التنفيذ.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCancelError(null);
+                          setConfirmCancel(true);
+                        }}
+                        className="h-9 px-4 text-xs font-bold text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] rounded-lg cursor-pointer"
+                      >
+                        إلغاء الطلب
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
 
             {bidSuccess && (
               <div className="p-3.5 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-xs sm:text-sm font-bold text-[#065F46] flex items-center gap-2">

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { User, onAuthStateChanged, signOut } from 'firebase/auth';
 import {
   CheckCircle2,
+  ClipboardList,
   FileText,
   ImagePlus,
   KeyRound,
@@ -12,6 +13,7 @@ import {
   Pencil,
   Phone,
   Plus,
+  Printer,
   RefreshCw,
   ShoppingBag,
   Star,
@@ -27,6 +29,7 @@ import {
   MerchantReview,
   Partner,
   PARTNER_SALE_STATUS_LABELS,
+  PartnerInvoice,
   PartnerSale,
   PartnerSaleStatus,
   PRODUCT_CATEGORIES,
@@ -53,19 +56,26 @@ import {
   fetchPublicMerchantReviews,
   fetchSalesForPartner,
   fetchStoreOrdersForPartner,
+  subscribePartnerInvoices,
+  subscribePartnerProducts,
+  subscribePartnerProfile,
+  subscribePartnerSales,
+  subscribePartnerStoreOrders,
   syncPartnerShopPhoneToProducts,
   updateMerchantProduct,
   updateStoreOrderStatus,
 } from '../services/requestsApi';
 import { PartnerContractModal } from './PartnerContractModal';
 import { ChangePasswordModal } from './ChangePasswordModal';
+import { PartnerCatalogChecklist } from './PartnerCatalogChecklist';
+import { PartnerInvoiceTab } from './PartnerInvoiceTab';
 
 interface PartnerPortalPageProps {
   onOpenLogin: () => void;
   onRegisterPartner: () => void;
 }
 
-type PartnerTab = 'products' | 'orders' | 'sales' | 'reviews';
+type PartnerTab = 'products' | 'orders' | 'invoices' | 'sales' | 'reviews';
 
 function getTodayIso(): string {
   const now = new Date();
@@ -86,6 +96,7 @@ export function PartnerPortalPage({
   const [products, setProducts] = useState<MerchantProduct[]>([]);
   const [storeOrders, setStoreOrders] = useState<StoreOrder[]>([]);
   const [sales, setSales] = useState<PartnerSale[]>([]);
+  const [invoices, setInvoices] = useState<PartnerInvoice[]>([]);
   const [reviews, setReviews] = useState<MerchantReview[]>([]);
   const [activeTab, setActiveTab] = useState<PartnerTab>('products');
 
@@ -94,12 +105,14 @@ export function PartnerPortalPage({
   const [showAgreement, setShowAgreement] = useState(false);
   const [showChangePassword, setShowChangePassword] = useState(false);
 
-  // Product form
+  // Product form & view mode
+  const [productViewMode, setProductViewMode] = useState<'checklist' | 'cards'>('checklist');
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [prodTitle, setProdTitle] = useState('');
   const [prodCategory, setProdCategory] = useState<ProductCategory>(PRODUCT_CATEGORIES[0]);
   const [prodUnit, setProdUnit] = useState<string>(PRODUCT_UNITS[0]);
   const [prodPrice, setProdPrice] = useState('');
+  const [prodQuantity, setProdQuantity] = useState('');
   const [prodDesc, setProdDesc] = useState('');
   const [prodAvailable, setProdAvailable] = useState(true);
   const [prodImageData, setProdImageData] = useState<string | null>(null);
@@ -186,16 +199,66 @@ export function PartnerPortalPage({
   }, []);
 
   useEffect(() => {
-    if (authReady && user) {
+    if (authReady && user && !user.isAnonymous) {
       void loadData(user.uid);
-    } else if (authReady && !user) {
+    } else if (authReady && (!user || user.isAnonymous)) {
       setPartner(null);
       setSales([]);
       setProducts([]);
       setStoreOrders([]);
+      setInvoices([]);
       setReviews([]);
     }
   }, [authReady, user, loadData]);
+
+  // Real-time listeners so merchants never need to log out and back in for updates
+  const userUid = user && !user.isAnonymous ? user.uid : '';
+  const isPartnerApproved =
+    partner?.registrationStatus === 'approved' && partner?.accountActive !== false;
+
+  useEffect(() => {
+    if (!authReady || !userUid) return;
+    const unsubProfile = subscribePartnerProfile(
+      userUid,
+      (nextProfile) => {
+        if (nextProfile) setPartner(nextProfile);
+      },
+      () => {}
+    );
+    return () => {
+      unsubProfile();
+    };
+  }, [authReady, userUid]);
+
+  useEffect(() => {
+    if (!authReady || !userUid || !isPartnerApproved) return;
+    const unsubOrders = subscribePartnerStoreOrders(
+      userUid,
+      (nextOrders) => setStoreOrders(nextOrders),
+      () => {}
+    );
+    const unsubSales = subscribePartnerSales(
+      userUid,
+      (nextSales) => setSales(nextSales),
+      () => {}
+    );
+    const unsubProducts = subscribePartnerProducts(
+      userUid,
+      (nextProds) => setProducts(nextProds),
+      () => {}
+    );
+    const unsubInvoices = subscribePartnerInvoices(
+      userUid,
+      (nextInvoices) => setInvoices(nextInvoices),
+      () => {}
+    );
+    return () => {
+      unsubOrders();
+      unsubSales();
+      unsubProducts();
+      unsubInvoices();
+    };
+  }, [authReady, userUid, isPartnerApproved]);
 
   const parsedAmount = Math.max(0, Number(saleAmount) || 0);
   const previewCustomerTotal = partner
@@ -278,6 +341,7 @@ export function PartnerPortalPage({
     setProdCategory(PRODUCT_CATEGORIES[0]);
     setProdUnit(PRODUCT_UNITS[0]);
     setProdPrice('');
+    setProdQuantity('');
     setProdDesc('');
     setProdAvailable(true);
     setProdImageData(null);
@@ -288,11 +352,15 @@ export function PartnerPortalPage({
   const handleEditProduct = (product: MerchantProduct) => {
     const rate = partner?.commissionRate ?? 0;
     const { baseAmount } = extractBaseAndMarkup(product.price, rate);
+    setProductViewMode('cards');
     setEditingProductId(product.id);
     setProdTitle(product.title);
     setProdCategory(product.category);
     setProdUnit(product.unit);
     setProdPrice(String(Math.round(baseAmount * 100) / 100));
+    setProdQuantity(
+      typeof product.stockQuantity === 'number' ? String(product.stockQuantity) : ''
+    );
     setProdDesc(product.description);
     setProdAvailable(product.available);
     setProdImageData(product.imageData ?? null);
@@ -337,6 +405,11 @@ export function PartnerPortalPage({
       priceNum,
       partner.commissionRate
     );
+    const qtyRaw = prodQuantity.trim();
+    const parsedStockQty =
+      qtyRaw === ''
+        ? undefined
+        : Math.max(0, Math.min(100000, Math.round(Number(qtyRaw) || 0)));
 
     setProdBusy(true);
     try {
@@ -347,6 +420,7 @@ export function PartnerPortalPage({
           description: prodDesc,
           unit: prodUnit,
           price: finalCustomerPrice,
+          stockQuantity: parsedStockQty !== undefined ? parsedStockQty : null,
           available: prodAvailable,
           shopPhone: partner.phone,
         };
@@ -364,6 +438,7 @@ export function PartnerPortalPage({
                   description: prodDesc.trim(),
                   unit: prodUnit,
                   price: finalCustomerPrice,
+                  stockQuantity: parsedStockQty,
                   available: prodAvailable,
                   shopPhone: partner.phone.trim(),
                   imageData: prodImageChanged ? (prodImageData ?? undefined) : p.imageData,
@@ -380,10 +455,13 @@ export function PartnerPortalPage({
           description: prodDesc,
           unit: prodUnit,
           price: finalCustomerPrice,
+          stockQuantity: parsedStockQty,
           imageData: prodImageData ?? undefined,
           available: prodAvailable,
         });
-        setProducts((prev) => [created, ...prev]);
+        setProducts((prev) =>
+          prev.some((p) => p.id === created.id) ? prev : [created, ...prev]
+        );
       }
       resetProductForm();
     } catch {
@@ -454,7 +532,9 @@ export function PartnerPortalPage({
     setError(null);
     try {
       const createdSale = await confirmStoreOrderAndRecordSale(order, partner);
-      setSales((prev) => [createdSale, ...prev]);
+      setSales((prev) =>
+        prev.some((s) => s.id === createdSale.id) ? prev : [createdSale, ...prev]
+      );
       setStoreOrders((prev) =>
         prev.map((o) =>
           o.id === order.id ? { ...o, status: 'confirmed', saleRecorded: true } : o
@@ -496,7 +576,9 @@ export function PartnerPortalPage({
         saleDate,
         saleAmount: previewCustomerTotal,
       });
-      setSales((prev) => [created, ...prev]);
+      setSales((prev) =>
+        prev.some((s) => s.id === created.id) ? prev : [created, ...prev]
+      );
       setFormSuccess(created);
       setCustomerName('');
       setInvoiceRef('');
@@ -535,7 +617,7 @@ export function PartnerPortalPage({
               <Loader2 className="w-5 h-5 animate-spin text-[#0F766E]" />
               <span>جاري تحميل بوابة المعرض...</span>
             </div>
-          ) : !user ? (
+          ) : !user || user.isAnonymous ? (
             <div className="max-w-md mx-auto text-center py-10 space-y-4">
               <Store className="w-10 h-10 text-[#0F766E] mx-auto" aria-hidden="true" />
               <h1 className="text-2xl font-extrabold text-[#0F2A2E]">
@@ -767,6 +849,18 @@ export function PartnerPortalPage({
                 </button>
                 <button
                   type="button"
+                  onClick={() => setActiveTab('invoices')}
+                  className={`px-4 py-2 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+                    activeTab === 'invoices'
+                      ? 'border-[#0F766E] text-[#0F766E] bg-[#0F766E]/5'
+                      : 'border-transparent text-[#5B6B6D] hover:text-[#0F2A2E]'
+                  }`}
+                >
+                  <Printer className="w-4 h-4" />
+                  إنشاء وطباعة فاتورة ({invoices.length})
+                </button>
+                <button
+                  type="button"
                   onClick={() => setActiveTab('sales')}
                   className={`px-4 py-2 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
                     activeTab === 'sales'
@@ -794,6 +888,68 @@ export function PartnerPortalPage({
               {/* TAB 1: PRODUCTS */}
               {activeTab === 'products' && (
                 <div className="space-y-5">
+                  {/* Switch between Pre-built Checklist & Individual Product Cards */}
+                  <div className="flex flex-wrap items-center gap-2 bg-[#FAF9F6] border border-[#E5E0D5] rounded-2xl p-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setProductViewMode('checklist')}
+                      className={`flex-1 min-w-[170px] h-10 px-4 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                        productViewMode === 'checklist'
+                          ? 'bg-[#0F766E] text-white shadow-sm'
+                          : 'text-[#5B6B6D] hover:text-[#0F2A2E] hover:bg-white'
+                      }`}
+                    >
+                      <ClipboardList className="w-4 h-4" />
+                      <span>قائمة البضاعة الجاهزة (سريع)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setProductViewMode('cards')}
+                      className={`flex-1 min-w-[170px] h-10 px-4 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                        productViewMode === 'cards'
+                          ? 'bg-[#0F2A2E] text-white shadow-sm'
+                          : 'text-[#5B6B6D] hover:text-[#0F2A2E] hover:bg-white'
+                      }`}
+                    >
+                      <Package className="w-4 h-4" />
+                      <span>أصنافي وإضافة بصورة ({products.length})</span>
+                    </button>
+                  </div>
+
+                  {outdatedPhoneCount > 0 && (
+                    <div className="p-3.5 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] flex flex-wrap items-center justify-between gap-3 text-xs text-[#92400E]">
+                      <span>
+                        يوجد <strong>{outdatedPhoneCount}</strong> صنف غير مربوط برقم واتساب
+                        المعرض الحالي (<span dir="ltr" className="tabular-nums font-bold">{partner.phone}</span>).
+                        حدّثهم بضغطة واحدة لتصل طلبات العملاء مباشرة لواتساب معرضك.
+                      </span>
+                      <button
+                        type="button"
+                        disabled={syncPhoneBusy}
+                        onClick={() => void handleSyncShopPhone()}
+                        className="h-9 px-3.5 rounded-lg bg-[#B45309] hover:bg-[#92400E] text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                      >
+                        {syncPhoneBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        <span>تحديث رقم الواتساب لكل الأصناف</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {syncPhoneNotice && (
+                    <div className="p-3 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-xs font-bold text-[#065F46] flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>{syncPhoneNotice}</span>
+                    </div>
+                  )}
+
+                  {productViewMode === 'checklist' ? (
+                    <PartnerCatalogChecklist
+                      partner={partner}
+                      products={products}
+                      onProductsChanged={setProducts}
+                    />
+                  ) : (
+                    <>
                   <form
                     onSubmit={(e) => void handleSaveProduct(e)}
                     className="p-5 rounded-2xl bg-[#FAF9F6] border border-[#E5E0D5] space-y-3.5"
@@ -808,7 +964,7 @@ export function PartnerPortalPage({
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                       <input
                         type="text"
                         required
@@ -839,6 +995,15 @@ export function PartnerPortalPage({
                           </option>
                         ))}
                       </select>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100000}
+                        value={prodQuantity}
+                        onChange={(e) => setProdQuantity(e.target.value)}
+                        placeholder="الكمية المتاحة (اختياري)"
+                        className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm tabular-nums"
+                      />
                       <input
                         type="number"
                         required
@@ -970,32 +1135,6 @@ export function PartnerPortalPage({
                     </div>
                   </form>
 
-                  {outdatedPhoneCount > 0 && (
-                    <div className="p-3.5 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] flex flex-wrap items-center justify-between gap-3 text-xs text-[#92400E]">
-                      <span>
-                        يوجد <strong>{outdatedPhoneCount}</strong> صنف غير مربوط برقم واتساب
-                        المعرض الحالي (<span dir="ltr" className="tabular-nums font-bold">{partner.phone}</span>).
-                        حدّثهم بضغطة واحدة لتصل طلبات العملاء مباشرة لواتساب معرضك.
-                      </span>
-                      <button
-                        type="button"
-                        disabled={syncPhoneBusy}
-                        onClick={() => void handleSyncShopPhone()}
-                        className="h-9 px-3.5 rounded-lg bg-[#B45309] hover:bg-[#92400E] text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                      >
-                        {syncPhoneBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                        <span>تحديث رقم الواتساب لكل الأصناف</span>
-                      </button>
-                    </div>
-                  )}
-
-                  {syncPhoneNotice && (
-                    <div className="p-3 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-xs font-bold text-[#065F46] flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      <span>{syncPhoneNotice}</span>
-                    </div>
-                  )}
-
                   {products.length === 0 ? (
                     <div className="text-center py-10 text-sm text-[#5B6B6D] border border-dashed border-[#E5E0D5] rounded-xl">
                       لم تضف أي أصناف بعد. أضف أصنافك وأسعارها لتظهر في صفحة معرض التجار.
@@ -1038,6 +1177,11 @@ export function PartnerPortalPage({
                                 </button>
                               </div>
                               <h3 className="text-sm font-extrabold text-[#0F2A2E]">{p.title}</h3>
+                              {typeof p.stockQuantity === 'number' && (
+                                <div className="text-[11px] font-semibold text-[#0369A1] mt-0.5 tabular-nums">
+                                  الكمية المتاحة: {p.stockQuantity.toLocaleString('ar-EG')} {p.unit}
+                                </div>
+                              )}
                               {p.description && (
                                 <p className="text-xs text-[#5B6B6D] mt-1">{p.description}</p>
                               )}
@@ -1089,6 +1233,8 @@ export function PartnerPortalPage({
                         );
                       })}
                     </div>
+                  )}
+                    </>
                   )}
                 </div>
               )}
@@ -1227,6 +1373,36 @@ export function PartnerPortalPage({
                     </div>
                   )}
                 </div>
+              )}
+
+              {/* TAB: DIRECT INVOICES & PRINTING */}
+              {activeTab === 'invoices' && (
+                <PartnerInvoiceTab
+                  partner={partner}
+                  products={products}
+                  invoices={invoices}
+                  onInvoiceCreated={(invoice, sale) => {
+                    setInvoices((prev) =>
+                      prev.some((inv) => inv.id === invoice.id) ? prev : [invoice, ...prev]
+                    );
+                    setSales((prev) =>
+                      prev.some((s) => s.id === sale.id) ? prev : [sale, ...prev]
+                    );
+                  }}
+                  onInvoicePrinted={(invoiceId) => {
+                    setInvoices((prev) =>
+                      prev.map((inv) =>
+                        inv.id === invoiceId
+                          ? {
+                              ...inv,
+                              printedCount: inv.printedCount + 1,
+                              lastPrintedAt: new Date().toISOString(),
+                            }
+                          : inv
+                      )
+                    );
+                  }}
+                />
               )}
 
               {/* TAB 3: SALES & COMMISSIONS */}

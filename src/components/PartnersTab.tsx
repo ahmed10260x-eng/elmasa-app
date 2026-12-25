@@ -9,6 +9,7 @@ import {
   Loader2,
   MessageCircle,
   Pencil,
+  Printer,
   Smartphone,
   Star,
   Store,
@@ -22,6 +23,7 @@ import {
   GovernorateOption,
   MerchantReview,
   Partner,
+  PartnerInvoice,
   PARTNER_SALE_STATUS_LABELS,
   PartnerSale,
   PartnerSaleStatus,
@@ -53,15 +55,18 @@ import {
 } from '../services/requestsApi';
 import { EmailPasswordSetupBanner } from './EmailPasswordSetupBanner';
 import { PartnerContractModal } from './PartnerContractModal';
+import { PrintablePartnerInvoiceModal } from './PartnerInvoiceTab';
 
 interface PartnersTabProps {
   partners: Partner[];
   partnerSales: PartnerSale[];
+  partnerInvoices?: PartnerInvoice[];
   merchantReviews?: MerchantReview[];
   storeOrders?: StoreOrder[];
   isSuperAdmin: boolean;
   onPartnersChanged: (next: Partner[]) => void;
   onPartnerSalesChanged: (next: PartnerSale[]) => void;
+  onPartnerInvoicesChanged?: (next: PartnerInvoice[]) => void;
   onStoreOrdersChanged?: (next: StoreOrder[]) => void;
 }
 
@@ -78,11 +83,13 @@ interface PartnerCredBanner {
 export function PartnersTab({
   partners,
   partnerSales,
+  partnerInvoices = [],
   merchantReviews = [],
   storeOrders = [],
   isSuperAdmin,
   onPartnersChanged,
   onPartnerSalesChanged,
+  onPartnerInvoicesChanged,
   onStoreOrdersChanged,
 }: PartnersTabProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -125,6 +132,7 @@ export function PartnersTab({
   const [syncPhonesMsg, setSyncPhonesMsg] = useState<string | null>(null);
   const [reviewingInvoiceKey, setReviewingInvoiceKey] = useState<string | null>(null);
   const [previewProofSrc, setPreviewProofSrc] = useState<string | null>(null);
+  const [previewInvoice, setPreviewInvoice] = useState<PartnerInvoice | null>(null);
 
   const electronicOrderGroups = useMemo(() => {
     const groups = new Map<
@@ -208,7 +216,11 @@ export function PartnersTab({
         );
       }
       if (result.createdSales.length > 0) {
-        onPartnerSalesChanged([...result.createdSales, ...partnerSales]);
+        const existingIds = new Set(partnerSales.map((s) => s.id));
+        const uniqueNewSales = result.createdSales.filter((s) => !existingIds.has(s.id));
+        if (uniqueNewSales.length > 0) {
+          onPartnerSalesChanged([...uniqueNewSales, ...partnerSales]);
+        }
         const addedShare = result.createdSales.reduce((acc, s) => acc + s.companyShare, 0);
         setPaymentFeedback(
           `تم اعتماد الدفع وترحيل ${result.createdSales.length} بند إلى المالية والنسب (حصة التطبيق المحصّلة: ${addedShare.toLocaleString('ar-EG')} ج.م).`
@@ -1292,6 +1304,136 @@ export function PartnersTab({
       </div>
 
       {/* Electronic Storefront Invoice Payments Verification */}
+      {/* Direct Showroom Invoices Audit Section */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-base sm:text-lg font-bold text-[#071A2F] inline-flex items-center gap-2">
+            <Printer className="w-4 h-4 text-[#0E7490]" aria-hidden="true" />
+            <span>فواتير المعارض الصادرة والمطبوعة ({partnerInvoices.length})</span>
+          </h2>
+          {partnerInvoices.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="px-2.5 py-1 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46] font-semibold tabular-nums">
+                مطبوعة: {partnerInvoices.filter((inv) => inv.printedCount > 0).length}
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-[#F4F8FC] border border-[#D8E4EE] text-[#071A2F] font-semibold tabular-nums">
+                إجمالي المبيعات:{' '}
+                {partnerInvoices
+                  .reduce((sum, inv) => sum + inv.totalAmount, 0)
+                  .toLocaleString('ar-EG')}{' '}
+                ج.م
+              </span>
+            </div>
+          )}
+        </div>
+
+        {partnerInvoices.length === 0 ? (
+          <div className="text-center py-8 text-sm text-[#4B5D70] border border-dashed border-[#CBD5E1] rounded-xl bg-white">
+            لم يُصدر أي معرض فواتير مباشرة للعملاء بعد. أي فاتورة يصدرها أو يطبعها المعرض ستظهر هنا فوراً.
+          </div>
+        ) : (
+          <div className="divide-y divide-[#D8E4EE] border border-[#D8E4EE] rounded-xl px-4 bg-white">
+            {partnerInvoices.map((inv) => {
+              const printed = inv.printedCount > 0;
+              const createdLabel = new Date(inv.createdAt).toLocaleString('ar-EG', {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              });
+              const lastPrintLabel = inv.lastPrintedAt
+                ? new Date(inv.lastPrintedAt).toLocaleString('ar-EG', {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                  })
+                : null;
+              return (
+                <div key={inv.id} className="py-4 space-y-2.5">
+                  <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#4B5D70]">
+                        <span
+                          dir="ltr"
+                          className="font-bold text-[#0284C7] tabular-nums"
+                        >
+                          {inv.invoiceCode}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-semibold text-[#0E7490]">
+                          {inv.shopName}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">{createdLabel}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-medium text-[#334155]">
+                          {STORE_PAYMENT_METHOD_LABELS[inv.paymentMethod]}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-display text-sm sm:text-base font-bold text-[#071A2F]">
+                          العميل: {inv.customerName}
+                        </h3>
+                        {inv.customerPhone && (
+                          <span
+                            dir="ltr"
+                            className="text-xs text-[#4B5D70] tabular-nums"
+                          >
+                            {inv.customerPhone}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] pt-0.5">
+                        {inv.items.map((line, idx) => (
+                          <span
+                            key={`${inv.id}-${idx}`}
+                            className="px-2 py-0.5 rounded-md bg-[#F4F8FC] border border-[#D8E4EE] text-[#334155]"
+                          >
+                            {line.title} × {line.quantity} {line.unit} (
+                            {line.lineTotal.toLocaleString('ar-EG')} ج.م)
+                          </span>
+                        ))}
+                      </div>
+                      {inv.notes && (
+                        <p className="text-xs text-[#64748B]">ملاحظة: {inv.notes}</p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-row lg:flex-col items-center lg:items-end justify-between gap-2 shrink-0">
+                      <div className="text-right lg:text-left tabular-nums">
+                        <div className="font-display text-base font-extrabold text-[#071A2F]">
+                          {inv.totalAmount.toLocaleString('ar-EG')} ج.م
+                        </div>
+                        <div
+                          className={`text-[11px] font-bold mt-0.5 ${
+                            printed ? 'text-[#047857]' : 'text-[#B45309]'
+                          }`}
+                        >
+                          {printed
+                            ? `طُبعت ${inv.printedCount} ${inv.printedCount === 1 ? 'مرة' : 'مرات'}`
+                            : 'لم تُطبع بعد'}
+                        </div>
+                        {lastPrintLabel && (
+                          <div className="text-[10px] text-[#64748B]">
+                            آخر طباعة: {lastPrintLabel}
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setPreviewInvoice(inv)}
+                        className="h-9 px-3 rounded-lg bg-[#0E7490] hover:bg-[#155E75] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>معاينة / طباعة</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
       {electronicOrderGroups.length > 0 && (
         <div className="bg-white border border-[#E5E0D5] rounded-2xl p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1489,6 +1631,33 @@ export function PartnersTab({
           onClose={() => setAgreementPartner(null)}
         />
       )}
+
+      <PrintablePartnerInvoiceModal
+        invoice={previewInvoice}
+        isAdminView
+        onClose={() => setPreviewInvoice(null)}
+        onInvoicePrinted={(invoiceId) => {
+          const nowIso = new Date().toISOString();
+          setPreviewInvoice((prev) =>
+            prev && prev.id === invoiceId
+              ? { ...prev, printedCount: prev.printedCount + 1, lastPrintedAt: nowIso }
+              : prev
+          );
+          if (onPartnerInvoicesChanged) {
+            onPartnerInvoicesChanged(
+              partnerInvoices.map((item) =>
+                item.id === invoiceId
+                  ? {
+                      ...item,
+                      printedCount: item.printedCount + 1,
+                      lastPrintedAt: nowIso,
+                    }
+                  : item
+              )
+            );
+          }
+        }}
+      />
     </div>
   );
 }

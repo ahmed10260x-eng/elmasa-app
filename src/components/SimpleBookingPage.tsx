@@ -21,6 +21,7 @@ import {
 } from '../data/services';
 import {
   buildOrderMessage,
+  buildSaveReferenceWhatsAppUrl,
   buildServiceInquiryWhatsAppUrl,
   buildWhatsAppDirectUrl,
   buildWhatsAppOrderUrl,
@@ -77,6 +78,7 @@ export function SimpleBookingPage({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmedRequest, setConfirmedRequest] = useState<ServiceRequest | null>(null);
   const [copiedMessage, setCopiedMessage] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
 
   const selectedService = SERVICES.find((s) => s.id === serviceId) ?? SERVICES[0];
   const todayIso = getDateOffsetIso(0);
@@ -177,6 +179,17 @@ export function SimpleBookingPage({
     }
   };
 
+  const handleCopyCode = async () => {
+    if (!confirmedRequest) return;
+    try {
+      await navigator.clipboard.writeText(confirmedRequest.referenceCode);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      // Clipboard may be restricted
+    }
+  };
+
   return (
     <main className="flex-1 py-6 sm:py-10 px-4 sm:px-6">
       <div className="max-w-2xl mx-auto space-y-5">
@@ -226,6 +239,49 @@ export function SimpleBookingPage({
                   {confirmedRequest.referenceCode}
                 </span>
               </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyCode()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-[#0F766E] bg-[#F4F2EC] border border-[#D4D0C7] hover:bg-[#EAE7DF] rounded-xl cursor-pointer"
+                >
+                  {copiedCode ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-[#15803D]" aria-hidden="true" />
+                      <span>تم نسخ الرقم</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>نسخ الرقم المرجعي</span>
+                    </>
+                  )}
+                </button>
+                <a
+                  href={buildSaveReferenceWhatsAppUrl(confirmedRequest)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-[#15803D] bg-[#F0FDF4] border border-[#BBF7D0] hover:bg-[#DCFCE7] rounded-xl"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>حفظه على واتساب</span>
+                </a>
+              </div>
+
+              {confirmedRequest.customerUid ? (
+                <p className="text-xs text-[#526163]">
+                  تم ربط الطلب تلقائياً وسيظهر في «طلباتي» على هذا الجهاز مباشرة دون الحاجة
+                  لإدخال الرقم المرجعي.
+                </p>
+              ) : (
+                <p className="text-xs text-[#92400E] bg-[#FEF3C7] border border-[#F59E0B] rounded-lg px-3 py-2 max-w-md mx-auto leading-relaxed">
+                  تم حفظ الطلب برقم مرجعي، لكن تعذر ربطه تلقائياً بجلسة ضيف على هذا
+                  المتصفح حالياً (يرجى التأكد من تفعيل الدخول المجهول Anonymous في إعدادات
+                  Firebase). احتفظ بالرقم المرجعي أعلاه أو تواصل عبر واتساب لأي تعديل أو
+                  إلغاء.
+                </p>
+              )}
 
               <div className="max-w-sm mx-auto space-y-3 pt-1">
                 <a

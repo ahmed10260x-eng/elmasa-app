@@ -44,7 +44,7 @@ interface RegisterHubPageProps {
   onOpenCustomerPortal: () => void;
   onOpenTechnicianPortal: () => void;
   onOpenPartnerPortal: () => void;
-  onGuestBooking: () => void;
+  onBackHome: () => void;
 }
 
 export function RegisterHubPage({
@@ -53,7 +53,7 @@ export function RegisterHubPage({
   onOpenCustomerPortal,
   onOpenTechnicianPortal,
   onOpenPartnerPortal,
-  onGuestBooking,
+  onBackHome,
 }: RegisterHubPageProps) {
   const [tab, setTab] = useState<RegisterTab>(initialTab);
 
@@ -225,7 +225,7 @@ export function RegisterHubPage({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
-            onClick={onGuestBooking}
+            onClick={onBackHome}
             className="inline-flex items-center gap-1.5 text-sm font-medium text-[#5B6B6D] hover:text-[#0F2A2E] cursor-pointer"
           >
             <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -308,6 +308,16 @@ export function RegisterHubPage({
             );
           })}
         </div>
+
+        {(tab === 'customer' || tab === 'technician') && (
+          <button
+            type="button"
+            onClick={onOpenLogin}
+            className="w-full h-11 inline-flex items-center justify-center gap-2 text-sm font-semibold text-[#071A2F] bg-[#F4F8FC] hover:bg-[#E7F0F9] border border-[#CBD5E1] rounded-xl cursor-pointer"
+          >
+            <span>أو المتابعة بسرعة بحساب Google</span>
+          </button>
+        )}
 
         {tab === 'customer' && (
           <section className="almasa-glass-card border border-[#E5E0D5] rounded-2xl p-6 sm:p-8 shadow-[0_6px_24px_rgba(7,26,47,0.05)]">

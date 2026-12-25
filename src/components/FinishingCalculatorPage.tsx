@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -8,6 +8,8 @@ import {
 } from 'lucide-react';
 import {
   BookingEstimate,
+  CalculatorPricingConfig,
+  DEFAULT_CALCULATOR_PRICING,
   FINISH_SCOPE_LABELS,
   FINISH_TIER_LABELS,
   FinishScope,
@@ -16,7 +18,10 @@ import {
   PropertyType,
   WHATSAPP_DISPLAY,
 } from '../data/services';
-import { buildWhatsAppDirectUrl } from '../services/requestsApi';
+import {
+  buildWhatsAppDirectUrl,
+  subscribeCalculatorPricing,
+} from '../services/requestsApi';
 
 interface FinishingCalculatorPageProps {
   onBack: () => void;
@@ -24,18 +29,6 @@ interface FinishingCalculatorPageProps {
 }
 
 type TargetSpace = 'bathroom' | 'kitchen' | 'both';
-
-const PROPERTY_MULTIPLIERS: Record<PropertyType, number> = {
-  apartment: 1,
-  villa: 1.2,
-  commercial: 1.28,
-};
-
-const TIER_MULTIPLIERS: Record<FinishTier, number> = {
-  economy: 0.85,
-  standard: 1,
-  luxury: 1.35,
-};
 
 export function FinishingCalculatorPage({
   onBack,
@@ -47,20 +40,45 @@ export function FinishingCalculatorPage({
   const [tier, setTier] = useState<FinishTier>('standard');
   const [bathroomCount, setBathroomCount] = useState(1);
   const [kitchenCount, setKitchenCount] = useState(1);
+  const [pricing, setPricing] = useState<CalculatorPricingConfig>(
+    DEFAULT_CALCULATOR_PRICING
+  );
+
+  useEffect(() => {
+    const unsub = subscribeCalculatorPricing(
+      (cfg) => setPricing(cfg),
+      () => setPricing(DEFAULT_CALCULATOR_PRICING)
+    );
+    return unsub;
+  }, []);
 
   const calculation = useMemo(() => {
     const activeBathrooms = space === 'kitchen' ? 0 : bathroomCount;
     const activeKitchens = space === 'bathroom' ? 0 : kitchenCount;
 
-    const bathUnit = scope === 'rough_in' ? 3200 : 7800;
-    const kitchenUnit = scope === 'rough_in' ? 2200 : 4800;
+    const bathUnit =
+      scope === 'rough_in' ? pricing.bathroomRoughIn : pricing.bathroomFullFinishing;
+    const kitchenUnit =
+      scope === 'rough_in' ? pricing.kitchenRoughIn : pricing.kitchenFullFinishing;
+
+    const propMultipliers: Record<PropertyType, number> = {
+      apartment: pricing.apartmentMultiplier,
+      villa: pricing.villaMultiplier,
+      commercial: pricing.commercialMultiplier,
+    };
+
+    const tierMultipliers: Record<FinishTier, number> = {
+      economy: pricing.economyMultiplier,
+      standard: pricing.standardMultiplier,
+      luxury: pricing.luxuryMultiplier,
+    };
 
     const base = activeBathrooms * bathUnit + activeKitchens * kitchenUnit;
-    const tierFactor = scope === 'full_finishing' ? TIER_MULTIPLIERS[tier] : 1;
-    const propFactor = PROPERTY_MULTIPLIERS[propertyType];
+    const tierFactor = scope === 'full_finishing' ? tierMultipliers[tier] : 1;
+    const propFactor = propMultipliers[propertyType];
 
     const minPrice = Math.round((base * tierFactor * propFactor) / 100) * 100;
-    const maxPrice = Math.round((minPrice * 1.22) / 100) * 100;
+    const maxPrice = Math.round((minPrice * pricing.maxSpreadFactor) / 100) * 100;
 
     const totalUnits = activeBathrooms + activeKitchens;
     const daysMin = scope === 'rough_in' ? Math.max(2, totalUnits * 2) : Math.max(4, totalUnits * 4);
@@ -73,7 +91,7 @@ export function FinishingCalculatorPage({
       activeBathrooms,
       activeKitchens,
     };
-  }, [space, scope, propertyType, tier, bathroomCount, kitchenCount]);
+  }, [space, scope, propertyType, tier, bathroomCount, kitchenCount, pricing]);
 
   const handleApply = () => {
     const parts: string[] = [];

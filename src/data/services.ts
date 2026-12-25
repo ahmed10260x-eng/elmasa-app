@@ -13,6 +13,16 @@ export type RequestStatus =
   | 'completed'
   | 'cancelled';
 
+/**
+ * Customers may cancel their own order strictly while it is still pending review.
+ */
+export function canCustomerCancelOrder(order: {
+  status: RequestStatus;
+  acceptedByTech?: boolean;
+}): boolean {
+  return order.status === 'pending';
+}
+
 export type RegistrationStatus = 'pending_review' | 'approved' | 'rejected';
 
 export type RequestSource = 'web' | 'estimator';
@@ -65,6 +75,35 @@ export const DEFAULT_COMMISSION_RATE = 15;
 export const DEFAULT_PARTNER_COMMISSION_RATE = 10;
 export const CONTRACT_VERSION = '2026-v1';
 export const PARTNER_AGREEMENT_VERSION = '2026-v1';
+
+export interface CalculatorPricingConfig {
+  bathroomRoughIn: number;
+  bathroomFullFinishing: number;
+  kitchenRoughIn: number;
+  kitchenFullFinishing: number;
+  apartmentMultiplier: number;
+  villaMultiplier: number;
+  commercialMultiplier: number;
+  economyMultiplier: number;
+  standardMultiplier: number;
+  luxuryMultiplier: number;
+  maxSpreadFactor: number;
+  updatedAt?: string;
+}
+
+export const DEFAULT_CALCULATOR_PRICING: CalculatorPricingConfig = {
+  bathroomRoughIn: 3200,
+  bathroomFullFinishing: 7800,
+  kitchenRoughIn: 2200,
+  kitchenFullFinishing: 4800,
+  apartmentMultiplier: 1,
+  villaMultiplier: 1.2,
+  commercialMultiplier: 1.28,
+  economyMultiplier: 0.85,
+  standardMultiplier: 1,
+  luxuryMultiplier: 1.35,
+  maxSpreadFactor: 1.22,
+};
 
 /**
  * Add-on markup pricing model:
@@ -139,6 +178,8 @@ export interface CustomerAccount {
   phone: string;
   area: string;
   address: string;
+  email?: string;
+  authProvider?: 'password' | 'google';
   createdAt: string;
   updatedAt?: string;
 }
@@ -305,8 +346,38 @@ export interface MerchantProduct {
   description: string;
   unit: string;
   price: number;
+  stockQuantity?: number;
   imageData?: string;
   available: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PartnerInvoiceLine {
+  productId?: string;
+  title: string;
+  unit: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+}
+
+export interface PartnerInvoice {
+  id: string;
+  invoiceCode: string;
+  partnerId: string;
+  partnerAuthUid: string;
+  shopName: string;
+  shopPhone?: string;
+  customerName: string;
+  customerPhone?: string;
+  paymentMethod: StorePaymentMethod;
+  notes: string;
+  items: PartnerInvoiceLine[];
+  totalAmount: number;
+  saleId: string;
+  printedCount: number;
+  lastPrintedAt?: string;
   createdAt: string;
   updatedAt: string;
 }

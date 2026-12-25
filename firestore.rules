@@ -90,6 +90,10 @@ service cloud.firestore {
       return isSignedIn() && ('customerUid' in data) && data.customerUid == request.auth.uid;
     }
 
+    function canOwnerCancelStatus(data) {
+      return data.status == 'pending';
+    }
+
     function isAssignedTech(data) {
       return isSignedIn() &&
         ('assignedTechnicianAuthUid' in data) &&
@@ -144,6 +148,30 @@ service cloud.firestore {
         data.active is bool &&
         isValidPermissions(data.permissions) &&
         data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCalculatorPricing(data) {
+      let keys = [
+        'bathroomRoughIn', 'bathroomFullFinishing',
+        'kitchenRoughIn', 'kitchenFullFinishing',
+        'apartmentMultiplier', 'villaMultiplier', 'commercialMultiplier',
+        'economyMultiplier', 'standardMultiplier', 'luxuryMultiplier',
+        'maxSpreadFactor', 'updatedAt'
+      ];
+      return data.keys().hasAll(keys) &&
+        data.keys().hasOnly(keys) &&
+        data.bathroomRoughIn is number && data.bathroomRoughIn >= 100 && data.bathroomRoughIn <= 1000000 &&
+        data.bathroomFullFinishing is number && data.bathroomFullFinishing >= 100 && data.bathroomFullFinishing <= 1000000 &&
+        data.kitchenRoughIn is number && data.kitchenRoughIn >= 100 && data.kitchenRoughIn <= 1000000 &&
+        data.kitchenFullFinishing is number && data.kitchenFullFinishing >= 100 && data.kitchenFullFinishing <= 1000000 &&
+        data.apartmentMultiplier is number && data.apartmentMultiplier >= 0.5 && data.apartmentMultiplier <= 5 &&
+        data.villaMultiplier is number && data.villaMultiplier >= 0.5 && data.villaMultiplier <= 5 &&
+        data.commercialMultiplier is number && data.commercialMultiplier >= 0.5 && data.commercialMultiplier <= 5 &&
+        data.economyMultiplier is number && data.economyMultiplier >= 0.5 && data.economyMultiplier <= 5 &&
+        data.standardMultiplier is number && data.standardMultiplier >= 0.5 && data.standardMultiplier <= 5 &&
+        data.luxuryMultiplier is number && data.luxuryMultiplier >= 0.5 && data.luxuryMultiplier <= 5 &&
+        data.maxSpreadFactor is number && data.maxSpreadFactor >= 1 && data.maxSpreadFactor <= 3 &&
         data.updatedAt is timestamp;
     }
 
@@ -284,7 +312,7 @@ service cloud.firestore {
       ];
       let allowedKeys = [
         'partnerId', 'partnerAuthUid', 'shopName', 'shopPhone', 'governorate', 'category',
-        'title', 'description', 'unit', 'price', 'imageData', 'available', 'createdAt', 'updatedAt'
+        'title', 'description', 'unit', 'price', 'stockQuantity', 'imageData', 'available', 'createdAt', 'updatedAt'
       ];
       return data.keys().hasAll(requiredKeys) &&
         data.keys().hasOnly(allowedKeys) &&
@@ -298,8 +326,41 @@ service cloud.firestore {
         data.description is string && data.description.size() <= 400 &&
         data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 40 &&
         data.price is number && data.price >= 1 && data.price <= 5000000 &&
+        (!('stockQuantity' in data) || (data.stockQuantity is number && data.stockQuantity >= 0 && data.stockQuantity <= 100000)) &&
         (!('imageData' in data) || (data.imageData is string && data.imageData.size() <= 400000 && data.imageData.matches('^data:image/(jpeg|jpg|png|webp);base64,.*'))) &&
         data.available is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPartnerInvoice(data) {
+      let requiredKeys = [
+        'invoiceCode', 'partnerId', 'partnerAuthUid', 'shopName',
+        'customerName', 'paymentMethod', 'notes', 'items',
+        'totalAmount', 'saleId', 'printedCount', 'createdAt', 'updatedAt'
+      ];
+      let allowedKeys = [
+        'invoiceCode', 'partnerId', 'partnerAuthUid', 'shopName', 'shopPhone',
+        'customerName', 'customerPhone', 'paymentMethod', 'notes', 'items',
+        'totalAmount', 'saleId', 'printedCount', 'lastPrintedAt',
+        'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidInvoiceCode(data.invoiceCode) &&
+        isValidId(data.partnerId) &&
+        isValidId(data.partnerAuthUid) &&
+        data.shopName is string && data.shopName.size() >= 2 && data.shopName.size() <= 120 &&
+        (!('shopPhone' in data) || (data.shopPhone is string && data.shopPhone.size() <= 20)) &&
+        data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100 &&
+        (!('customerPhone' in data) || (data.customerPhone is string && data.customerPhone.size() <= 20)) &&
+        data.paymentMethod in ['cod', 'vodafone_cash', 'instapay'] &&
+        data.notes is string && data.notes.size() <= 400 &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 60 &&
+        data.totalAmount is number && data.totalAmount >= 1 && data.totalAmount <= 20000000 &&
+        isValidId(data.saleId) &&
+        data.printedCount is int && data.printedCount >= 0 && data.printedCount <= 1000 &&
+        (!('lastPrintedAt' in data) || data.lastPrintedAt is timestamp) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -494,15 +555,22 @@ service cloud.firestore {
 
     function isValidCustomerAccount(data) {
       let requiredKeys = ['username', 'name', 'phone', 'area', 'address', 'createdAt', 'updatedAt'];
+      let allowedKeys = ['username', 'name', 'phone', 'area', 'address', 'email', 'authProvider', 'createdAt', 'updatedAt'];
       return data.keys().hasAll(requiredKeys) &&
-        data.keys().hasOnly(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
         isValidUsername(data.username) &&
         data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
         data.phone is string && data.phone.size() >= 8 && data.phone.size() <= 20 && data.phone.matches('^\\+?[0-9\\s\\-]{8,20}$') &&
         data.area is string && data.area.size() >= 2 && data.area.size() <= 80 &&
         data.address is string && data.address.size() <= 220 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+        (!('authProvider' in data) || data.authProvider in ['password', 'google']) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isNonAnonymousUser() {
+      return isSignedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
 
     function isValidReview(data) {
@@ -613,7 +681,7 @@ service cloud.firestore {
                 incoming().commissionRate == get(/databases/$(database)/documents/technicians/$(existing().assignedTechnicianId)).data.commissionRate))) ||
           isCustomerAcceptingValidBid(requestId, existing(), incoming()) ||
           (isOwnerOfRecord(existing()) &&
-            existing().status == 'pending' &&
+            canOwnerCancelStatus(existing()) &&
             incoming().status == 'cancelled' &&
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
         );
@@ -661,7 +729,15 @@ service cloud.firestore {
             existing().ratingSubmitted == false &&
             incoming().ratingSubmitted == true &&
             incoming().diff(existing()).affectedKeys().hasOnly(['ratingSubmitted', 'updatedAt']) &&
-            existsAfter(/databases/$(database)/documents/technician_reviews/$(referenceCode)))
+            existsAfter(/databases/$(database)/documents/technician_reviews/$(referenceCode))) ||
+          (isSignedIn() &&
+            canOwnerCancelStatus(existing()) &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+            exists(/databases/$(database)/documents/public_orders/$(referenceCode)) &&
+            isOwnerOfRecord(get(/databases/$(database)/documents/service_requests/$(get(/databases/$(database)/documents/public_orders/$(referenceCode)).data.requestId)).data) &&
+            canOwnerCancelStatus(get(/databases/$(database)/documents/service_requests/$(get(/databases/$(database)/documents/public_orders/$(referenceCode)).data.requestId)).data) &&
+            getAfter(/databases/$(database)/documents/service_requests/$(get(/databases/$(database)/documents/public_orders/$(referenceCode)).data.requestId)).data.status == 'cancelled')
         );
 
       allow delete: if isValidRefCode(referenceCode) && canManageOrders();
@@ -748,7 +824,15 @@ service cloud.firestore {
             incoming().status in ['assigned', 'confirmed', 'completed'] &&
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
             isAssignedTech(get(/databases/$(database)/documents/order_tracking/$(referenceCode)).data) &&
-            getAfter(/databases/$(database)/documents/order_tracking/$(referenceCode)).data.status == incoming().status)
+            getAfter(/databases/$(database)/documents/order_tracking/$(referenceCode)).data.status == incoming().status) ||
+          (isSignedIn() &&
+            existing().status == 'pending' &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+            exists(/databases/$(database)/documents/service_requests/$(existing().requestId)) &&
+            isOwnerOfRecord(get(/databases/$(database)/documents/service_requests/$(existing().requestId)).data) &&
+            canOwnerCancelStatus(get(/databases/$(database)/documents/service_requests/$(existing().requestId)).data) &&
+            getAfter(/databases/$(database)/documents/service_requests/$(existing().requestId)).data.status == 'cancelled')
         );
 
       allow delete: if isValidRefCode(referenceCode) && canManageOrders();
@@ -780,7 +864,7 @@ service cloud.firestore {
 
       allow delete: if isValidId(productId) && (
         canManagePartners() ||
-        (isSignedIn() && existing().partnerAuthUid == request.auth.uid)
+        (isSignedIn() && existing().partnerAuthUid == request.auth.uid && isApprovedPartner(existing().partnerId))
       );
     }
 
@@ -821,7 +905,12 @@ service cloud.firestore {
           (isSignedIn() &&
             ('partnerAuthUid' in existing()) &&
             existing().partnerAuthUid == request.auth.uid &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'saleRecorded', 'updatedAt']))
+            isApprovedPartner(existing().partnerId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'saleRecorded', 'updatedAt'])) ||
+          (isOwnerOfRecord(existing()) &&
+            existing().status == 'new' &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
         );
 
       allow delete: if isValidId(orderId) && isSuperAdmin();
@@ -849,6 +938,7 @@ service cloud.firestore {
           (isSignedIn() &&
             ('partnerAuthUid' in existing()) &&
             existing().partnerAuthUid == request.auth.uid &&
+            isApprovedPartner(existing().partnerId) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
           (existing().status in ['confirmed', 'delivered'] &&
             existing().ratingSubmitted == false &&
@@ -891,7 +981,7 @@ service cloud.firestore {
             incoming().avgRating == 0 &&
             incoming().ratingCount == 0 &&
             incoming().commissionRate == 15 &&
-            (!('authUid' in incoming()) || (isSignedIn() && incoming().authUid == request.auth.uid)))
+            (!('authUid' in incoming()) || (isNonAnonymousUser() && incoming().authUid == request.auth.uid)))
         );
 
       allow get: if isValidId(technicianId) && (
@@ -978,7 +1068,8 @@ service cloud.firestore {
             incoming().status == 'pending_approval' &&
             incoming().partnerAuthUid == request.auth.uid &&
             isApprovedPartner(incoming().partnerId) &&
-            incoming().commissionRate == get(/databases/$(database)/documents/partners/$(incoming().partnerId)).data.commissionRate)
+            incoming().commissionRate == get(/databases/$(database)/documents/partners/$(incoming().partnerId)).data.commissionRate &&
+            incoming().companyShare <= incoming().saleAmount)
         );
 
       allow get: if isValidId(saleId) && (
@@ -1005,9 +1096,56 @@ service cloud.firestore {
       allow delete: if isValidId(saleId) && isSuperAdmin();
     }
 
+    match /partner_invoices/{invoiceId} {
+      // Customer-facing showroom invoices (zero commission fields); admin tracks issued/printed invoices.
+      allow create: if isValidId(invoiceId) &&
+        isValidPartnerInvoice(incoming()) &&
+        incoming().printedCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          canManagePartners() ||
+          canManageFinance() ||
+          (isSignedIn() &&
+            incoming().partnerAuthUid == request.auth.uid &&
+            isApprovedPartner(incoming().partnerId))
+        );
+
+      allow get: if isValidId(invoiceId) && (
+        canManagePartners() ||
+        canManageFinance() ||
+        (isSignedIn() && ('partnerAuthUid' in existing()) && existing().partnerAuthUid == request.auth.uid)
+      );
+
+      allow list: if canManagePartners() ||
+        canManageFinance() ||
+        (isSignedIn() && resource.data.partnerAuthUid == request.auth.uid);
+
+      allow update: if isValidId(invoiceId) &&
+        isValidPartnerInvoice(incoming()) &&
+        incoming().invoiceCode == existing().invoiceCode &&
+        incoming().partnerId == existing().partnerId &&
+        incoming().partnerAuthUid == existing().partnerAuthUid &&
+        incoming().saleId == existing().saleId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().printedCount >= existing().printedCount &&
+        incoming().printedCount <= existing().printedCount + 1 &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'printedCount', 'lastPrintedAt', 'updatedAt'
+        ]) &&
+        (
+          canManagePartners() ||
+          canManageFinance() ||
+          (isSignedIn() && existing().partnerAuthUid == request.auth.uid && isApprovedPartner(existing().partnerId))
+        );
+
+      allow delete: if isValidId(invoiceId) && isSuperAdmin();
+    }
+
     match /customers/{customerUid} {
       allow create: if isValidId(customerUid) &&
-        isSignedIn() &&
+        isNonAnonymousUser() &&
         request.auth.uid == customerUid &&
         isValidCustomerAccount(incoming()) &&
         incoming().createdAt == request.time &&
@@ -1021,14 +1159,14 @@ service cloud.firestore {
       allow list: if isSuperAdmin();
 
       allow update: if isValidId(customerUid) &&
-        isSignedIn() &&
+        isNonAnonymousUser() &&
         request.auth.uid == customerUid &&
         isValidCustomerAccount(incoming()) &&
         incoming().username == existing().username &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'name', 'phone', 'area', 'address', 'updatedAt'
+          'name', 'phone', 'area', 'address', 'email', 'updatedAt'
         ]);
 
       allow delete: if isValidId(customerUid) && isSuperAdmin();
@@ -1103,6 +1241,19 @@ service cloud.firestore {
         incoming().updatedAt == request.time;
 
       allow delete: if isValidUsername(username) && isSuperAdmin();
+    }
+
+    match /app_settings/{settingId} {
+      // Dynamic calculator pricing is public-read for customers and strictly super_admin-write.
+      allow get: if settingId == 'calculator_pricing';
+      allow list: if false;
+
+      allow create, update: if settingId == 'calculator_pricing' &&
+        isSuperAdmin() &&
+        isValidCalculatorPricing(incoming()) &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if false;
     }
   }
 }

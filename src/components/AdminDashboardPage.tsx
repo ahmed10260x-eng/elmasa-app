@@ -8,6 +8,7 @@ import {
 } from 'firebase/auth';
 import {
   ArrowRight,
+  Calculator,
   Check,
   CheckCircle2,
   Copy,
@@ -40,6 +41,7 @@ import {
   googleProvider,
   isValidUsernameFormat,
   mapAuthErrorMessage,
+  mapGoogleAuthErrorMessage,
   normalizeUsername,
   provisionAuthAccountWithoutSwitchingSession,
   resolveAuthEmailForUsername,
@@ -53,6 +55,7 @@ import {
   MerchantReview,
   OrderBid,
   Partner,
+  PartnerInvoice,
   PartnerSale,
   PAYMENT_PROOF_STATUS_LABELS,
   PaymentProofStatus,
@@ -76,6 +79,7 @@ import {
   deleteTechnicianFromFirestore,
   fetchAdminAccountByUid,
   fetchAllAdminAccounts,
+  fetchAllPartnerInvoicesForAdmin,
   fetchAllPartnerSalesForAdmin,
   fetchAllPartners,
   fetchAllReviewsForAdmin,
@@ -85,6 +89,10 @@ import {
   fetchBidsForOrder,
   fetchPublicMerchantReviews,
   reviewTechnicianPaymentProof,
+  subscribeAllPartnerInvoicesForAdmin,
+  subscribeAllPartnerSalesForAdmin,
+  subscribeAllServiceRequestsForAdmin,
+  subscribeAllStoreOrdersForAdmin,
   syncTechnicianRatingsInFirestore,
   updateServiceRequestStatusInFirestore,
   updateTechnicianInFirestore,
@@ -93,6 +101,7 @@ import { ContractModal } from './ContractModal';
 import { FinanceTab } from './FinanceTab';
 import { AdminsTab } from './AdminsTab';
 import { PartnersTab } from './PartnersTab';
+import { CalculatorPricingTab } from './CalculatorPricingTab';
 import { EmailPasswordSetupBanner } from './EmailPasswordSetupBanner';
 import { ChangePasswordModal } from './ChangePasswordModal';
 
@@ -101,7 +110,7 @@ interface AdminDashboardPageProps {
   onOpenTechnicianPortal: () => void;
 }
 
-type AdminTab = 'orders' | 'technicians' | 'partners' | 'finance' | 'admins';
+type AdminTab = 'orders' | 'technicians' | 'partners' | 'finance' | 'admins' | 'calculator';
 type AdminOrderFilter = 'all' | RequestStatus;
 
 interface TechCredentialsBanner {
@@ -132,6 +141,7 @@ export function AdminDashboardPage({
   const [technicians, setTechnicians] = useState<Technician[]>([]);
   const [partners, setPartners] = useState<Partner[]>([]);
   const [partnerSales, setPartnerSales] = useState<PartnerSale[]>([]);
+  const [partnerInvoices, setPartnerInvoices] = useState<PartnerInvoice[]>([]);
   const [merchantReviews, setMerchantReviews] = useState<MerchantReview[]>([]);
   const [storeOrders, setStoreOrders] = useState<StoreOrder[]>([]);
   const [bidsByOrderRef, setBidsByOrderRef] = useState<Record<string, OrderBid[]>>({});
@@ -192,7 +202,7 @@ export function AdminDashboardPage({
     user?.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
 
   useEffect(() => {
-    if (!authReady || !user) {
+    if (!authReady || !user || user.isAnonymous) {
       setAdminProfile(null);
       setProfileLoading(false);
       return;
@@ -250,7 +260,7 @@ export function AdminDashboardPage({
       if (canOrders) setTab('orders');
       else if (canTechnicians) setTab('technicians');
       else if (canPartners) setTab('partners');
-    } else if (tab === 'admins' && !isSuperAdmin) {
+    } else if ((tab === 'admins' || tab === 'calculator') && !isSuperAdmin) {
       if (canOrders) setTab('orders');
       else if (canTechnicians) setTab('technicians');
       else if (canPartners) setTab('partners');
@@ -276,6 +286,7 @@ export function AdminDashboardPage({
         techList,
         partnerList,
         partnerSaleList,
+        partnerInvoiceList,
         reviewList,
         adminList,
         mReviewList,
@@ -288,6 +299,9 @@ export function AdminDashboardPage({
         canPartners || canFinance ? fetchAllPartners() : Promise.resolve([]),
         canPartners || canFinance
           ? fetchAllPartnerSalesForAdmin()
+          : Promise.resolve([]),
+        canPartners || canFinance
+          ? fetchAllPartnerInvoicesForAdmin().catch(() => [])
           : Promise.resolve([]),
         canTechnicians || isSuperAdmin
           ? fetchAllReviewsForAdmin()
@@ -304,6 +318,7 @@ export function AdminDashboardPage({
       setTechnicians(techList);
       setPartners(partnerList);
       setPartnerSales(partnerSaleList);
+      setPartnerInvoices(partnerInvoiceList);
       setReviews(reviewList);
       setAdmins(adminList);
       setMerchantReviews(mReviewList);
@@ -344,6 +359,41 @@ export function AdminDashboardPage({
     }
   }, [authReady, profileLoading, isAuthorizedAdmin, loadAll]);
 
+  // Live real-time updates for orders, store orders, partner sales, and partner invoices
+  useEffect(() => {
+    if (!authReady || profileLoading || !isAuthorizedAdmin) return;
+    const unsubs: Array<() => void> = [];
+    if (canOrders || canFinance) {
+      unsubs.push(
+        subscribeAllServiceRequestsForAdmin(
+          (next) => setOrders(next),
+          () => {}
+        )
+      );
+    }
+    if (canPartners || canFinance) {
+      unsubs.push(
+        subscribeAllStoreOrdersForAdmin(
+          (next) => setStoreOrders(next),
+          () => {}
+        ),
+        subscribeAllPartnerSalesForAdmin(
+          (next) => setPartnerSales(next),
+          () => {}
+        ),
+        subscribeAllPartnerInvoicesForAdmin(
+          (next) => setPartnerInvoices(next),
+          () => {}
+        )
+      );
+    }
+    return () => {
+      for (const unsub of unsubs) {
+        unsub();
+      }
+    };
+  }, [authReady, profileLoading, isAuthorizedAdmin, canOrders, canPartners, canFinance]);
+
   const handleUsernameLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -381,8 +431,9 @@ export function AdminDashboardPage({
     setNeedsProviderSetup(false);
     try {
       await signInWithPopup(auth, googleProvider);
-    } catch {
-      setError('تعذر تسجيل الدخول بحساب Google.');
+    } catch (err) {
+      console.error('Admin Google Sign-In error:', err);
+      setError(mapGoogleAuthErrorMessage(err));
     } finally {
       setAuthBusy(false);
     }
@@ -395,6 +446,10 @@ export function AdminDashboardPage({
     setTechnicians([]);
     setPartners([]);
     setPartnerSales([]);
+    setPartnerInvoices([]);
+    setStoreOrders([]);
+    setMerchantReviews([]);
+    setBidsByOrderRef({});
     setReviews([]);
     setAdmins([]);
     setError(null);
@@ -934,7 +989,7 @@ export function AdminDashboardPage({
             <span>العودة لواجهة العميل</span>
           </button>
 
-          {user && (
+          {user && !user.isAnonymous && (
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -962,7 +1017,7 @@ export function AdminDashboardPage({
               <Loader2 className="w-5 h-5 animate-spin text-[#0369A1]" />
               <span>جاري التحقق من الحساب...</span>
             </div>
-          ) : !user ? (
+          ) : !user || user.isAnonymous ? (
             <div className="max-w-md mx-auto py-8 space-y-6">
               <div className="text-center space-y-2">
                 <h1 className="font-display text-2xl font-extrabold text-[#0B192C]">
@@ -1032,7 +1087,10 @@ export function AdminDashboardPage({
                 </div>
 
                 {error && (
-                  <p className="text-xs text-[#B91C1C]" role="alert">
+                  <p
+                    className="text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3 py-2 leading-relaxed"
+                    role="alert"
+                  >
                     {error}
                   </p>
                 )}
@@ -1188,6 +1246,20 @@ export function AdminDashboardPage({
                       >
                         <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>المشرفون</span>
+                      </button>
+                    )}
+                    {isSuperAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => setTab('calculator')}
+                        className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                          tab === 'calculator'
+                            ? 'bg-white text-[#0B192C] shadow-sm'
+                            : 'text-[#526071] hover:text-[#0B192C]'
+                        }`}
+                      >
+                        <Calculator className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>أسعار الحاسبة</span>
                       </button>
                     )}
                   </div>
@@ -2142,11 +2214,13 @@ export function AdminDashboardPage({
                 <PartnersTab
                   partners={partners}
                   partnerSales={partnerSales}
+                  partnerInvoices={partnerInvoices}
                   merchantReviews={merchantReviews}
                   storeOrders={storeOrders}
                   isSuperAdmin={isSuperAdmin}
                   onPartnersChanged={setPartners}
                   onPartnerSalesChanged={setPartnerSales}
+                  onPartnerInvoicesChanged={setPartnerInvoices}
                   onStoreOrdersChanged={setStoreOrders}
                 />
               )}
@@ -2169,6 +2243,8 @@ export function AdminDashboardPage({
                   onAdminsChanged={setAdmins}
                 />
               )}
+
+              {tab === 'calculator' && isSuperAdmin && <CalculatorPricingTab />}
             </div>
           )}
         </div>

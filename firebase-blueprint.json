@@ -118,6 +118,7 @@
         "description": { "type": "string", "maxLength": 400 },
         "unit": { "type": "string", "minLength": 1, "maxLength": 40 },
         "price": { "type": "number" },
+        "stockQuantity": { "type": "number" },
         "imageData": { "type": "string", "maxLength": 400000 },
         "available": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -289,6 +290,34 @@
         "companyShare", "status", "createdAt", "updatedAt"
       ]
     },
+    "PartnerInvoice": {
+      "title": "PartnerInvoice",
+      "description": "Direct printable customer invoice created by a partner showroom (zero commission fields).",
+      "type": "object",
+      "properties": {
+        "invoiceCode": { "type": "string", "pattern": "^INV-[0-9]{4}-[0-9]{4,8}$", "maxLength": 26 },
+        "partnerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "partnerAuthUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "shopName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "shopPhone": { "type": "string", "maxLength": 20 },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "customerPhone": { "type": "string", "maxLength": 20 },
+        "paymentMethod": { "type": "string", "enum": ["cod", "vodafone_cash", "instapay"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "items": { "type": "array", "maxItems": 60 },
+        "totalAmount": { "type": "number" },
+        "saleId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "printedCount": { "type": "integer" },
+        "lastPrintedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "invoiceCode", "partnerId", "partnerAuthUid", "shopName", "customerName",
+        "paymentMethod", "notes", "items", "totalAmount", "saleId", "printedCount",
+        "createdAt", "updatedAt"
+      ]
+    },
     "CustomerAccount": {
       "title": "CustomerAccount",
       "description": "Optional registered customer profile allowing login and viewing past service requests.",
@@ -299,6 +328,8 @@
         "phone": { "type": "string", "minLength": 8, "maxLength": 20, "pattern": "^\\+?[0-9\\s\\-]{8,20}$" },
         "area": { "type": "string", "minLength": 2, "maxLength": 80 },
         "address": { "type": "string", "maxLength": 220 },
+        "email": { "type": "string", "maxLength": 120 },
+        "authProvider": { "type": "string", "enum": ["password", "google"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -343,6 +374,31 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["username", "displayName", "phone", "role", "active", "permissions", "createdAt", "updatedAt"]
+    },
+    "CalculatorPricing": {
+      "title": "CalculatorPricing",
+      "description": "Public read, super-admin write pricing configuration for the finishing cost calculator.",
+      "type": "object",
+      "properties": {
+        "bathroomRoughIn": { "type": "number" },
+        "bathroomFullFinishing": { "type": "number" },
+        "kitchenRoughIn": { "type": "number" },
+        "kitchenFullFinishing": { "type": "number" },
+        "apartmentMultiplier": { "type": "number" },
+        "villaMultiplier": { "type": "number" },
+        "commercialMultiplier": { "type": "number" },
+        "economyMultiplier": { "type": "number" },
+        "standardMultiplier": { "type": "number" },
+        "luxuryMultiplier": { "type": "number" },
+        "maxSpreadFactor": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "bathroomRoughIn", "bathroomFullFinishing", "kitchenRoughIn", "kitchenFullFinishing",
+        "apartmentMultiplier", "villaMultiplier", "commercialMultiplier",
+        "economyMultiplier", "standardMultiplier", "luxuryMultiplier",
+        "maxSpreadFactor", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -390,6 +446,10 @@
       "schema": { "$ref": "#/entities/PartnerSale" },
       "description": "Showroom sales and 10% commission settlement records."
     },
+    "/partner_invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/PartnerInvoice" },
+      "description": "Direct printable showroom customer invoices tracked for admin visibility (no commission fields)."
+    },
     "/customers/{customerUid}": {
       "schema": { "$ref": "#/entities/CustomerAccount" },
       "description": "Registered customer profiles."
@@ -401,6 +461,10 @@
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminUser" },
       "description": "Super admin and sub-admin accounts."
+    },
+    "/app_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/CalculatorPricing" },
+      "description": "Dynamic app configuration such as calculator_pricing (public read, super_admin write)."
     }
   }
 }

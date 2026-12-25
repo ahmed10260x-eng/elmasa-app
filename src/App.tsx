@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
-import { onAuthStateChanged } from 'firebase/auth';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth } from './firebase';
 import {
   AppView,
@@ -7,7 +7,11 @@ import {
   ResolvedUserRole,
   ServiceRequest,
 } from './data/services';
-import { resolveUserRole } from './services/requestsApi';
+import {
+  cancelServiceRequestByCustomer,
+  resolveUserRole,
+  subscribeOrdersForCustomer,
+} from './services/requestsApi';
 import { Navbar } from './components/Navbar';
 import { HomePage } from './components/HomePage';
 import { StorefrontPage } from './components/StorefrontPage';
@@ -52,12 +56,15 @@ export default function App() {
   const [trackCode, setTrackCode] = useState('');
   const [attachedEstimate, setAttachedEstimate] = useState<BookingEstimate | null>(null);
   const [requests, setRequests] = useState<ServiceRequest[]>(loadSavedRequests);
+  const [cloudOrders, setCloudOrders] = useState<ServiceRequest[]>([]);
   const [isRequestsOpen, setIsRequestsOpen] = useState(false);
+  const [authUser, setAuthUser] = useState<User | null>(auth.currentUser);
   const [currentRole, setCurrentRole] = useState<ResolvedUserRole | null>(null);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (user) => {
-      if (!user) {
+      setAuthUser(user);
+      if (!user || user.isAnonymous) {
         setCurrentRole(null);
         return;
       }
@@ -71,6 +78,36 @@ export default function App() {
     });
     return unsub;
   }, []);
+
+  // Automatically load all Firestore orders for both registered and anonymous customers
+  useEffect(() => {
+    if (!authUser) {
+      setCloudOrders([]);
+      return;
+    }
+    const unsub = subscribeOrdersForCustomer(
+      authUser.uid,
+      (list) => setCloudOrders(list),
+      () => {
+        // Keep last synced list on transient listener error
+      }
+    );
+    return unsub;
+  }, [authUser]);
+
+  // Merge authoritative live Firestore orders with any unsynced local orders belonging to this user/device
+  const myRequests = useMemo(() => {
+    const seen = new Set(cloudOrders.map((o) => o.referenceCode.toUpperCase()));
+    const localExtras = requests.filter((item) => {
+      const code = item.referenceCode.toUpperCase();
+      if (seen.has(code)) return false;
+      if (!item.customerUid) return !authUser || authUser.isAnonymous;
+      return Boolean(authUser && item.customerUid === authUser.uid);
+    });
+    return [...cloudOrders, ...localExtras].sort((a, b) =>
+      b.createdAt.localeCompare(a.createdAt)
+    );
+  }, [cloudOrders, requests, authUser]);
 
   useEffect(() => {
     try {
@@ -129,11 +166,73 @@ export default function App() {
     setRequests((prev) => [newRequest, ...prev]);
   }, []);
 
-  const handleCancelRequest = useCallback((id: string) => {
-    setRequests((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, status: 'cancelled' } : item))
-    );
-  }, []);
+  const handleCancelRequest = useCallback(
+    async (req: ServiceRequest): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        await auth.authStateReady();
+      } catch {
+        // Proceed to check currentUser
+      }
+      const activeUser = auth.currentUser;
+      if (!activeUser) {
+        return {
+          ok: false,
+          error:
+            'يجب تسجيل الدخول بالحساب صاحب الطلب لإلغائه من قاعدة البيانات، أو تواصل مع الإدارة عبر واتساب (01097482071).',
+        };
+      }
+      if (!req.customerUid) {
+        return {
+          ok: false,
+          error:
+            'هذا الطلب لم يُربط بجلسة هذا الجهاز عند الإرسال، لذلك لا يمكن إلغاؤه تلقائياً لحماية الطلبات. تواصل مع الإدارة عبر واتساب (01097482071) لإلغائه.',
+        };
+      }
+      if (req.customerUid !== activeUser.uid) {
+        return {
+          ok: false,
+          error: 'لا يمكنك إلغاء طلب يخص حساباً آخر.',
+        };
+      }
+      try {
+        await cancelServiceRequestByCustomer(req);
+        setRequests((prev) =>
+          prev.map((item) =>
+            item.id === req.id ? { ...item, status: 'cancelled' } : item
+          )
+        );
+        setCloudOrders((prev) =>
+          prev.map((item) =>
+            item.id === req.id ? { ...item, status: 'cancelled' } : item
+          )
+        );
+        return { ok: true };
+      } catch (err) {
+        const code = err instanceof Error ? err.message : '';
+        if (code === 'AUTH_REQUIRED') {
+          return {
+            ok: false,
+            error: 'يجب تسجيل الدخول بالحساب صاحب الطلب لإلغائه.',
+          };
+        }
+        if (code === 'NOT_OWNER') {
+          return { ok: false, error: 'لا يمكنك إلغاء طلب يخص حساباً آخر.' };
+        }
+        if (code === 'CANNOT_CANCEL_STARTED') {
+          return {
+            ok: false,
+            error: 'لا يمكن إلغاء الطلب إلا وهو قيد المراجعة فقط.',
+          };
+        }
+        return {
+          ok: false,
+          error:
+            'تعذر تحديث حالة الطلب في قاعدة البيانات حالياً. تأكد من أن الطلب ما زال قيد المراجعة وحاول مرة أخرى.',
+        };
+      }
+    },
+    []
+  );
 
   const handleDeleteRequest = useCallback((id: string) => {
     setRequests((prev) => prev.filter((item) => item.id !== id));
@@ -185,17 +284,34 @@ export default function App() {
 
       {activeView === 'calculator' && (
         <FinishingCalculatorPage
-          onBack={() => navigate('home')}
+          onBack={() => navigate('booking')}
           onApplyEstimate={handleApplyEstimate}
         />
       )}
 
-      {activeView === 'track' && <TrackOrderPage initialCode={trackCode} />}
+      {activeView === 'track' && (
+        <TrackOrderPage
+          initialCode={trackCode}
+          onOrderCancelled={(reqId) => {
+            setRequests((prev) =>
+              prev.map((item) =>
+                item.id === reqId ? { ...item, status: 'cancelled' } : item
+              )
+            );
+            setCloudOrders((prev) =>
+              prev.map((item) =>
+                item.id === reqId ? { ...item, status: 'cancelled' } : item
+              )
+            );
+          }}
+        />
+      )}
 
       {activeView === 'login' && (
         <UnifiedLoginPage
           onRoleResolved={handleRoleResolved}
           onOpenRegister={openRegister}
+          onBackHome={() => navigate('home')}
           onGuestBooking={() => navigate('booking')}
         />
       )}
@@ -208,7 +324,7 @@ export default function App() {
           onOpenCustomerPortal={() => navigate('customer_portal')}
           onOpenTechnicianPortal={() => navigate('technician_portal')}
           onOpenPartnerPortal={() => navigate('partner_portal')}
-          onGuestBooking={() => navigate('booking')}
+          onBackHome={() => navigate('home')}
         />
       )}
 
@@ -254,7 +370,14 @@ export default function App() {
 
       <MyRequestsModal
         isOpen={isRequestsOpen}
-        requests={requests}
+        requests={myRequests}
+        subtitleText={
+          currentRole?.kind === 'customer'
+            ? `الطلبات المرتبطة بحسابك: ${myRequests.length}`
+            : authUser?.isAnonymous && cloudOrders.length > 0
+              ? `الطلبات المرتبطة بهذا الجهاز تلقائياً: ${myRequests.length}`
+              : `الطلبات المرسلة من هذا الجهاز: ${myRequests.length}`
+        }
         onClose={() => setIsRequestsOpen(false)}
         onCancelRequest={handleCancelRequest}
         onDeleteRequest={handleDeleteRequest}
