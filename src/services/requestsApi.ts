@@ -3634,24 +3634,23 @@ function generatePartnerInvoiceCode(): string {
   return `INV-${year}-${suffix}`;
 }
 
-export async function createPartnerInvoiceAndSale(input: {
+export async function createPartnerDirectInvoice(input: {
   partner: Partner;
   customerName: string;
   customerPhone?: string;
   paymentMethod: StorePaymentMethod;
   notes?: string;
   items: PartnerInvoiceLine[];
-}): Promise<{ invoice: PartnerInvoice; sale: PartnerSale }> {
+}): Promise<{ invoice: PartnerInvoice }> {
   const invId = `pinv_${Date.now()}_${Math.floor(100 + Math.random() * 900)}`;
-  const saleId = `ps_inv_${invId}`;
+  // فاتورة المحل مالهاش نسبة: لا يتسجل بيع، و saleId علامة بس (مطلوب في قواعد البيانات)
+  const saleId = `none_${invId}`;
   const invoiceCode = generatePartnerInvoiceCode();
-  const saleRefCode = generateRefCode('PT');
   const authUid = input.partner.authUid ?? auth.currentUser?.uid ?? '';
   const cleanShopPhone = normalizePhoneForStorage(input.partner.phone ?? '');
   const cleanCustPhone = normalizePhoneForStorage(input.customerPhone ?? '');
   const cleanCustName = clamp(input.customerName, 100);
   const cleanShopName = clamp(input.partner.shopName, 120);
-  const cleanOwnerName = clamp(input.partner.ownerName, 100);
   const cleanNotes = clamp(input.notes ?? '', 400);
 
   const cleanedItems: PartnerInvoiceLine[] = input.items.slice(0, 60).map((line) => {
@@ -3669,17 +3668,7 @@ export async function createPartnerInvoiceAndSale(input: {
   });
 
   const totalAmount = cleanedItems.reduce((sum, item) => sum + item.lineTotal, 0);
-  const rate = Math.min(50, Math.max(0, Number(input.partner.commissionRate) || DEFAULT_PARTNER_COMMISSION_RATE));
-  const { appShare: companyShare } = extractBaseAndMarkup(totalAmount, rate);
-  const todayIso = new Date().toISOString().slice(0, 10);
   const nowIso = new Date().toISOString();
-
-  const saleDescription = clamp(
-    cleanedItems
-      .map((item) => `${item.title} ×${item.quantity}`)
-      .join('، '),
-    400
-  );
 
   const invoicePayload: Record<string, unknown> = {
     invoiceCode,
@@ -3703,29 +3692,9 @@ export async function createPartnerInvoiceAndSale(input: {
     invoicePayload.customerPhone = cleanCustPhone;
   }
 
-  const salePayload: Record<string, unknown> = {
-    referenceCode: saleRefCode,
-    partnerId: clamp(input.partner.id, 128),
-    partnerAuthUid: clamp(authUid, 128),
-    shopName: cleanShopName,
-    ownerName: cleanOwnerName,
-    customerName: cleanCustName,
-    invoiceRef: invoiceCode,
-    description: saleDescription,
-    saleDate: todayIso,
-    saleAmount: totalAmount,
-    commissionRate: rate,
-    companyShare,
-    status: 'pending_approval' as PartnerSaleStatus,
-    adminNote: `فاتورة مباشرة صادرة من المعرض (${invoiceCode})`,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  };
-
   try {
     const batch = writeBatch(db);
     batch.set(doc(db, PARTNER_INVOICES_COLLECTION, invId), invoicePayload);
-    batch.set(doc(db, PARTNER_SALES_COLLECTION, saleId), salePayload);
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `${PARTNER_INVOICES_COLLECTION}/${invId}`);
@@ -3750,32 +3719,12 @@ export async function createPartnerInvoiceAndSale(input: {
     updatedAt: nowIso,
   };
 
-  const sale: PartnerSale = {
-    id: saleId,
-    referenceCode: saleRefCode,
-    partnerId: salePayload.partnerId as string,
-    partnerAuthUid: salePayload.partnerAuthUid as string,
-    shopName: cleanShopName,
-    ownerName: cleanOwnerName,
-    customerName: cleanCustName,
-    invoiceRef: invoiceCode,
-    description: saleDescription,
-    saleDate: todayIso,
-    saleAmount: totalAmount,
-    commissionRate: rate,
-    companyShare,
-    status: 'pending_approval',
-    adminNote: salePayload.adminNote as string,
-    createdAt: nowIso,
-    updatedAt: nowIso,
-  };
-
   // فاتورة المحل بتخصم من المخزون
   for (const line of input.items) {
     if (line.productId) await adjustProductStock(line.productId, -line.quantity);
   }
 
-  return { invoice, sale };
+  return { invoice };
 }
 
 export async function markPartnerInvoicePrinted(invoiceId: string): Promise<void> {

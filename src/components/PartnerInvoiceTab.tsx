@@ -13,20 +13,18 @@ import {
   X,
 } from 'lucide-react';
 import {
-  calculateCustomerPriceWithMarkup,
   extractBaseAndMarkup,
   MerchantProduct,
   Partner,
   PartnerInvoice,
   PartnerInvoiceLine,
-  PartnerSale,
   PRODUCT_UNITS,
   STORE_PAYMENT_METHOD_LABELS,
   StorePaymentMethod,
 } from '../data/services';
 import {
   buildPartnerInvoiceWhatsAppUrl,
-  createPartnerInvoiceAndSale,
+  createPartnerDirectInvoice,
   markPartnerInvoicePrinted,
 } from '../services/requestsApi';
 
@@ -270,7 +268,7 @@ interface PartnerInvoiceTabProps {
   partner: Partner;
   products: MerchantProduct[];
   invoices: PartnerInvoice[];
-  onInvoiceCreated: (invoice: PartnerInvoice, sale: PartnerSale) => void;
+  onInvoiceCreated: (invoice: PartnerInvoice) => void;
   onInvoicePrinted: (invoiceId: string) => void;
 }
 
@@ -319,11 +317,6 @@ export function PartnerInvoiceTab({
     [lines]
   );
 
-  const { baseAmount: totalShopNet, appShare: totalAppShare } = extractBaseAndMarkup(
-    invoiceTotal,
-    partner.commissionRate
-  );
-
   const handleAddCatalogProduct = (product: MerchantProduct) => {
     setError(null);
     setSuccessMsg(null);
@@ -339,6 +332,10 @@ export function PartnerInvoiceTab({
         };
         return next;
       }
+      // في المحل البيع بسعر المعرض من غير إضافة التطبيق
+      const shopPrice = Math.round(
+        extractBaseAndMarkup(product.price, partner.commissionRate).baseAmount
+      );
       return [
         ...prev,
         {
@@ -346,8 +343,8 @@ export function PartnerInvoiceTab({
           title: product.title,
           unit: product.unit,
           quantity: 1,
-          unitPrice: product.price,
-          lineTotal: Math.round(product.price),
+          unitPrice: shopPrice,
+          lineTotal: shopPrice,
         },
       ];
     });
@@ -363,13 +360,10 @@ export function PartnerInvoiceTab({
       return;
     }
     if (netNum <= 0) {
-      setError('أدخل سعر المعرض الصافي للصنف اليدوي.');
+      setError('أدخل سعر البيع للصنف اليدوي.');
       return;
     }
-    const customerUnitPrice = calculateCustomerPriceWithMarkup(
-      netNum,
-      partner.commissionRate
-    );
+    const customerUnitPrice = Math.round(netNum);
     setLines((prev) => [
       ...prev,
       {
@@ -415,7 +409,7 @@ export function PartnerInvoiceTab({
 
     setSubmitting(true);
     try {
-      const { invoice, sale } = await createPartnerInvoiceAndSale({
+      const { invoice } = await createPartnerDirectInvoice({
         partner,
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
@@ -423,7 +417,7 @@ export function PartnerInvoiceTab({
         notes: notes.trim(),
         items: lines,
       });
-      onInvoiceCreated(invoice, sale);
+      onInvoiceCreated(invoice);
       setPreviewInvoice(invoice);
       setCustomerName('');
       setCustomerPhone('');
@@ -518,7 +512,7 @@ export function PartnerInvoiceTab({
                   <Plus className="w-3 h-3 text-[#0B57C2]" />
                   <span>{prod.title}</span>
                   <span className="text-[#0B57C2] tabular-nums">
-                    ({prod.price.toLocaleString('ar-EG')} ج.م)
+                    ({Math.round(extractBaseAndMarkup(prod.price, partner.commissionRate).baseAmount).toLocaleString('ar-EG')} ج.م)
                   </span>
                 </button>
               ))}
@@ -529,7 +523,7 @@ export function PartnerInvoiceTab({
         {/* Manual custom line */}
         <div className="bg-white border border-[#D9E4F5] rounded-xl p-3.5 space-y-2.5">
           <div className="text-xs font-extrabold text-[#0A1F4D]">
-            أو إضافة صنف يدوي (اكتب سعرك الصافي وتُضاف {partner.commissionRate}% تلقائياً للعميل):
+            أو إضافة صنف يدوي (فاتورة المحل من غير أي نسبة):
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-[1fr_95px_80px_135px_auto] gap-2">
             <input
@@ -564,7 +558,7 @@ export function PartnerInvoiceTab({
               min={1}
               value={manualNetPrice}
               onChange={(e) => setManualNetPrice(e.target.value)}
-              placeholder="سعرك الصافي"
+              placeholder="سعر البيع"
               className="h-9 px-2.5 bg-[#F8FAFF] border border-[#D9E4F5] rounded-lg text-xs tabular-nums"
             />
             <button
@@ -589,7 +583,7 @@ export function PartnerInvoiceTab({
                 <div className="min-w-0 flex-1">
                   <div className="font-bold text-[#0A1F4D]">{line.title}</div>
                   <div className="text-[#5B626D] tabular-nums">
-                    سعر العميل للوحدة: {line.unitPrice.toLocaleString('ar-EG')} ج.م / {line.unit}
+                    سعر الوحدة: {line.unitPrice.toLocaleString('ar-EG')} ج.م / {line.unit}
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -626,18 +620,9 @@ export function PartnerInvoiceTab({
             ))}
 
             <div className="p-3 bg-[#0A1F4D]/5 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
-              <div className="text-[#5B626D]">
-                صافي المعرض (لك كاملاً):{' '}
-                <strong className="text-[#047857]">
-                  {totalShopNet.toLocaleString('ar-EG')} ج.م
-                </strong>{' '}
-                · إضافة التطبيق ({partner.commissionRate}%):{' '}
-                <strong className="text-[#B45309]">
-                  {totalAppShare.toLocaleString('ar-EG')} ج.م
-                </strong>
-              </div>
+              <div className="text-[#5B626D]">فاتورة محل: من غير نسبة للتطبيق</div>
               <div className="text-sm font-extrabold text-[#0A1F4D]">
-                إجمالي العميل: {invoiceTotal.toLocaleString('ar-EG')} ج.م
+                الإجمالي: {invoiceTotal.toLocaleString('ar-EG')} ج.م
               </div>
             </div>
           </div>

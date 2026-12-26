@@ -50,17 +50,20 @@ export function AccountsTab({
     return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
   };
   const lines = [
-    ...invoices.filter((i) => thisMonth(i.createdAt)).flatMap((i) => i.items),
+    // فواتير المحل الجديدة (saleId يبدأ بـ none_) من غير نسبة
+    ...invoices
+      .filter((i) => thisMonth(i.createdAt))
+      .flatMap((i) => i.items.map((l) => ({ ...l, noFee: i.saleId.startsWith('none_') }))),
     ...orders
       .filter((o) => o.saleRecorded && o.status !== 'cancelled' && thisMonth(o.createdAt))
-      .map((o) => ({ productId: o.productId, quantity: o.quantity, lineTotal: o.totalAmount })),
+      .map((o) => ({ productId: o.productId, quantity: o.quantity, lineTotal: o.totalAmount, noFee: false })),
   ];
   let profit = 0;
   let unknown = 0;
   for (const l of lines) {
     const cost = l.productId ? costs[l.productId] : undefined;
     if (cost === undefined) unknown += 1;
-    else profit += net(l.lineTotal) - cost * l.quantity;
+    else profit += (l.noFee ? l.lineTotal : net(l.lineTotal)) - cost * l.quantity;
   }
 
   // تجميع العملاء بالهاتف، ولو مفيش هاتف فبالاسم
@@ -194,7 +197,7 @@ export function AccountsTab({
           <div className={`${card} text-sm font-bold`}>
             ربح الشهر ده التقريبي: {money(profit)}
             <p className="text-xs font-normal">
-              بعد خصم إضافة التطبيق ({rate}%) وسعر الشراء الحالي.
+              بعد خصم سعر الشراء الحالي، وإضافة التطبيق ({rate}%) من طلبات التطبيق بس.
               {unknown > 0 && ` فيه ${unknown} بند مش محسوب لأن سعر شرائه مش مسجل.`}
             </p>
           </div>

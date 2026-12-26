@@ -1611,7 +1611,7 @@ export function PartnerPortalPage({
                   partner={partner}
                   products={products}
                   invoices={invoices}
-                  onInvoiceCreated={(invoice, sale) => {
+                  onInvoiceCreated={(invoice) => {
                     setProducts((prev) =>
                       prev.map((p) => {
                         const sold = invoice.items
@@ -1624,9 +1624,6 @@ export function PartnerPortalPage({
                     );
                     setInvoices((prev) =>
                       prev.some((inv) => inv.id === invoice.id) ? prev : [invoice, ...prev]
-                    );
-                    setSales((prev) =>
-                      prev.some((s) => s.id === sale.id) ? prev : [sale, ...prev]
                     );
                   }}
                   onInvoicePrinted={(invoiceId) => {
