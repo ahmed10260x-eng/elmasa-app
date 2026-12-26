@@ -3,15 +3,15 @@
 @theme {
   --font-display: "Cairo", system-ui, sans-serif;
   --font-sans: "IBM Plex Sans Arabic", system-ui, sans-serif;
-  --color-ink: #0F2A2E;
-  --color-canvas: #F4F2EC;
+  --color-ink: #0A1F4D;
+  --color-canvas: #F1F6FD;
   --color-surface: #FFFFFF;
-  --color-accent: #0F766E;
-  --color-accent-hover: #0D5F59;
-  --color-teal: #0F4C50;
+  --color-accent: #0B57C2;
+  --color-accent-hover: #08459C;
+  --color-teal: #0B3580;
   --color-gold: #B45309;
-  --color-slate-line: #E0DDD5;
-  --color-muted: #526163;
+  --color-slate-line: #D6E2F4;
+  --color-muted: #525963;
   --color-thermal: #C2410C;
 }
 
@@ -27,11 +27,11 @@
   body {
     min-height: 100vh;
     overflow-x: clip;
-    background-color: #f4f2ec;
+    background-color: #F1F6FD;
     background-image:
-      radial-gradient(at 10% 8%, rgba(15, 118, 110, 0.1) 0px, transparent 50%),
+      radial-gradient(at 10% 8%, rgba(11, 87, 194, 0.1) 0px, transparent 50%),
       radial-gradient(at 90% 10%, rgba(180, 83, 9, 0.08) 0px, transparent 48%),
-      radial-gradient(at 80% 92%, rgba(13, 148, 136, 0.08) 0px, transparent 48%),
+      radial-gradient(at 80% 92%, rgba(13, 67, 148, 0.08) 0px, transparent 48%),
       radial-gradient(at 14% 90%, rgba(217, 119, 6, 0.07) 0px, transparent 46%);
     background-attachment: fixed;
   }
@@ -52,9 +52,9 @@
 
 .almasa-hero-surface {
   background-image:
-    radial-gradient(at 15% 18%, rgba(45, 212, 191, 0.18) 0px, transparent 52%),
+    radial-gradient(at 15% 18%, rgba(45, 112, 212, 0.18) 0px, transparent 52%),
     radial-gradient(at 88% 82%, rgba(245, 158, 11, 0.16) 0px, transparent 48%),
-    linear-gradient(135deg, #0b2629 0%, #0f4448 56%, #0f766e 100%);
+    linear-gradient(135deg, #071A42 0%, #0A2F73 56%, #0B57C2 100%);
 }
 
 .almasa-glass-card {
@@ -63,14 +63,14 @@
 }
 
 .almasa-brand-gradient {
-  background: linear-gradient(120deg, #0b2629 0%, #0f766e 60%, #b45309 100%);
+  background: linear-gradient(120deg, #071A42 0%, #0B57C2 60%, #b45309 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
 .almasa-brand-gradient-light {
-  background: linear-gradient(120deg, #ffffff 0%, #99f6e4 58%, #fde68a 100%);
+  background: linear-gradient(120deg, #ffffff 0%, #99BEF6 58%, #fde68a 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -88,30 +88,120 @@
 }
 
 @media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  html,
   body {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
     background: #ffffff !important;
     background-image: none !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
-  body * {
+
+  /* When PrintablePartnerInvoiceModal is portaled directly to body, hide the rest of the app cleanly */
+  body.almasa-printing-invoice > *:not(.almasa-print-portal) {
+    display: none !important;
+  }
+
+  .almasa-print-portal,
+  .almasa-print-portal-card {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    transform: none !important;
+  }
+
+  /* Safe fallback for non-portaled printable contracts and technician service invoices */
+  body:not(.almasa-printing-invoice) * {
     visibility: hidden;
   }
+  body:not(.almasa-printing-invoice) #printable-contract,
+  body:not(.almasa-printing-invoice) #printable-contract *,
+  body:not(.almasa-printing-invoice) #printable-invoice,
+  body:not(.almasa-printing-invoice) #printable-invoice * {
+    visibility: visible;
+  }
+  body:not(.almasa-printing-invoice) #printable-contract,
+  body:not(.almasa-printing-invoice) #printable-invoice {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    padding: 16px !important;
+    background: #ffffff !important;
+    border: none !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+  }
+
   #printable-contract,
   #printable-contract *,
   #printable-invoice,
   #printable-invoice * {
-    visibility: visible;
+    font-family: "Segoe UI", Tahoma, Arial, system-ui, -apple-system, sans-serif !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
-  #printable-contract,
-  #printable-invoice {
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    padding: 24px;
-    background: #ffffff;
-    border: none;
-    box-shadow: none;
-    overflow: visible;
+
+  body.almasa-printing-invoice #printable-invoice {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    border: none !important;
+    box-shadow: none !important;
   }
+
+  #printable-invoice .print-table-wrap {
+    overflow: visible !important;
+  }
+
+  #printable-invoice table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    page-break-inside: auto;
+    break-inside: auto;
+  }
+
+  #printable-invoice thead {
+    display: table-header-group;
+  }
+
+  #printable-invoice tr {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  #printable-invoice .print-keep-together {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
   .no-print {
     display: none !important;
   }

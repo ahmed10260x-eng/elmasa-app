@@ -67,6 +67,8 @@ import {
 } from '../services/requestsApi';
 import { PartnerContractModal } from './PartnerContractModal';
 import { ChangePasswordModal } from './ChangePasswordModal';
+import { AccountsTab } from './AccountsTab';
+import { InventoryTab } from './InventoryTab';
 import { downloadCsv } from '../services/exportCsv';
 import { PartnerCatalogChecklist } from './PartnerCatalogChecklist';
 import { PartnerInvoiceTab, PrintablePartnerInvoiceModal } from './PartnerInvoiceTab';
@@ -76,7 +78,7 @@ interface PartnerPortalPageProps {
   onRegisterPartner: () => void;
 }
 
-type PartnerTab = 'products' | 'orders' | 'invoices' | 'sales' | 'reviews';
+type PartnerTab = 'products' | 'inventory' | 'accounts' | 'orders' | 'invoices' | 'sales' | 'reviews';
 
 function getTodayIso(): string {
   const now = new Date();
@@ -544,6 +546,11 @@ export function PartnerPortalPage({
   };
 
   const handleOrderStatus = async (order: StoreOrder, status: StoreOrderStatus) => {
+    if (status === order.status || busyOrderId === order.id) return;
+    if (status === 'confirmed' && !order.saleRecorded && order.status !== 'cancelled') {
+      await handleConfirmAndRecordSale(order);
+      return;
+    }
     setBusyOrderId(order.id);
     setError(null);
     try {
@@ -560,12 +567,25 @@ export function PartnerPortalPage({
 
   // فاتورة العميل من طلبه: تجمع كل أصناف نفس الفاتورة المقبولة، بدون تسجيل بيع أو عمولة مرة ثانية
   const openOrderInvoice = (order: StoreOrder) => {
-    const lines = storeOrders
+    const sourceOrders = storeOrders.some((o) => o.id === order.id)
+      ? storeOrders.map((o) => (o.id === order.id ? order : o))
+      : [order, ...storeOrders];
+    const lines = sourceOrders
       .filter((o) =>
-        order.invoiceCode ? o.invoiceCode === order.invoiceCode : o.id === order.id
+        order.invoiceCode
+          ? o.invoiceCode === order.invoiceCode && o.partnerId === order.partnerId
+          : o.id === order.id
       )
-      .map((o) => (o.id === order.id ? order : o))
-      .filter((o) => o.saleRecorded && o.status !== 'cancelled');
+      .filter(
+        (o) =>
+          o.status !== 'cancelled' &&
+          (o.saleRecorded || o.status === 'confirmed' || o.status === 'delivered')
+      )
+      .sort(
+        (a, b) =>
+          a.createdAt.localeCompare(b.createdAt) ||
+          a.referenceCode.localeCompare(b.referenceCode)
+      );
     const code = order.invoiceCode || order.referenceCode;
     setOrderInvoice({
       id: `order_${order.id}`,
@@ -588,20 +608,24 @@ export function PartnerPortalPage({
       totalAmount: lines.reduce((sum, o) => sum + o.totalAmount, 0),
       saleId: '',
       printedCount: 0,
-      createdAt: order.createdAt,
+      createdAt: lines[0]?.createdAt ?? order.createdAt,
       updatedAt: order.updatedAt,
     });
   };
 
   const handleConfirmAndRecordSale = async (order: StoreOrder) => {
-    if (!partner || order.saleRecorded) return;
+    if (!partner || order.saleRecorded || order.status === 'cancelled' || busyOrderId === order.id) {
+      return;
+    }
     setBusyOrderId(order.id);
     setError(null);
     try {
       const createdSale = await confirmStoreOrderAndRecordSale(order, partner);
-      setSales((prev) =>
-        prev.some((s) => s.id === createdSale.id) ? prev : [createdSale, ...prev]
-      );
+      if (createdSale) {
+        setSales((prev) =>
+          prev.some((s) => s.id === createdSale.id) ? prev : [createdSale, ...prev]
+        );
+      }
       setStoreOrders((prev) =>
         prev.map((o) =>
           o.id === order.id ? { ...o, status: 'confirmed', saleRecorded: true } : o
@@ -662,7 +686,7 @@ export function PartnerPortalPage({
 
   const saleStatusColor = (status: PartnerSaleStatus) => {
     if (status === 'paid') return 'text-[#047857]';
-    if (status === 'approved') return 'text-[#0F766E]';
+    if (status === 'approved') return 'text-[#0B57C2]';
     if (status === 'rejected') return 'text-[#B91C1C]';
     return 'text-[#B45309]';
   };
@@ -679,19 +703,19 @@ export function PartnerPortalPage({
   return (
     <main className="flex-1 py-8 sm:py-10 px-4 sm:px-6">
       <div className="max-w-5xl mx-auto space-y-6">
-        <div className="bg-white border border-[#E5E0D5] rounded-2xl p-5 sm:p-8 shadow-xs">
+        <div className="bg-white border border-[#D9E4F5] rounded-2xl p-5 sm:p-8 shadow-xs">
           {!authReady || loading ? (
-            <div className="flex items-center justify-center py-16 gap-2 text-sm text-[#5B6B6D]">
-              <Loader2 className="w-5 h-5 animate-spin text-[#0F766E]" />
+            <div className="flex items-center justify-center py-16 gap-2 text-sm text-[#5B626D]">
+              <Loader2 className="w-5 h-5 animate-spin text-[#0B57C2]" />
               <span>جاري تحميل بوابة المعرض...</span>
             </div>
           ) : !user || user.isAnonymous ? (
             <div className="max-w-md mx-auto text-center py-10 space-y-4">
-              <Store className="w-10 h-10 text-[#0F766E] mx-auto" aria-hidden="true" />
-              <h1 className="text-2xl font-extrabold text-[#0F2A2E]">
+              <Store className="w-10 h-10 text-[#0B57C2] mx-auto" aria-hidden="true" />
+              <h1 className="text-2xl font-extrabold text-[#0A1F4D]">
                 بوابة الشركاء والتجار
               </h1>
-              <p className="text-sm text-[#5B6B6D]">
+              <p className="text-sm text-[#5B626D]">
                 سجّل الدخول من شاشة الدخول الموحّدة لإدارة معرضك وأصنافك وطلبات العملاء
                 ونسبة التطبيق.
               </p>
@@ -699,14 +723,14 @@ export function PartnerPortalPage({
                 <button
                   type="button"
                   onClick={onOpenLogin}
-                  className="px-6 py-2.5 text-sm font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-xl cursor-pointer"
+                  className="px-6 py-2.5 text-sm font-bold text-white bg-[#0B57C2] hover:bg-[#0D2F62] rounded-xl cursor-pointer"
                 >
                   تسجيل الدخول
                 </button>
                 <button
                   type="button"
                   onClick={onRegisterPartner}
-                  className="px-6 py-2.5 text-sm font-semibold text-[#0F2A2E] border border-[#E5E0D5] hover:bg-[#F4F2EC] rounded-xl cursor-pointer"
+                  className="px-6 py-2.5 text-sm font-semibold text-[#0A1F4D] border border-[#D9E4F5] hover:bg-[#F1F6FD] rounded-xl cursor-pointer"
                 >
                   تسجيل معرض جديد
                 </button>
@@ -714,24 +738,24 @@ export function PartnerPortalPage({
             </div>
           ) : !partner ? (
             <div className="max-w-md mx-auto text-center py-10 space-y-4">
-              <h1 className="text-xl font-bold text-[#0F2A2E]">
+              <h1 className="text-xl font-bold text-[#0A1F4D]">
                 هذا الحساب غير مرتبط بمعرض أو تاجر سباكة
               </h1>
-              <p className="text-sm text-[#5B6B6D]">
+              <p className="text-sm text-[#5B626D]">
                 إذا كنت صاحب معرض أو محل سباكة، أرسل طلب شراكة جديد أو راسل الإدارة.
               </p>
               <div className="flex flex-wrap justify-center gap-3">
                 <button
                   type="button"
                   onClick={onRegisterPartner}
-                  className="px-5 py-2.5 text-sm font-semibold text-white bg-[#0F766E] rounded-xl cursor-pointer"
+                  className="px-5 py-2.5 text-sm font-semibold text-white bg-[#0B57C2] rounded-xl cursor-pointer"
                 >
                   تسجيل معرض جديد
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleSignOut()}
-                  className="px-5 py-2.5 text-sm font-medium text-[#0F2A2E] border border-[#E5E0D5] rounded-xl cursor-pointer"
+                  className="px-5 py-2.5 text-sm font-medium text-[#0A1F4D] border border-[#D9E4F5] rounded-xl cursor-pointer"
                 >
                   تسجيل خروج
                 </button>
@@ -741,7 +765,7 @@ export function PartnerPortalPage({
             partner.accountActive === false ? (
             <div className="max-w-lg mx-auto text-center py-10 space-y-4">
               <Store className="w-10 h-10 text-[#B45309] mx-auto" aria-hidden="true" />
-              <h1 className="text-2xl font-extrabold text-[#0F2A2E]">
+              <h1 className="text-2xl font-extrabold text-[#0A1F4D]">
                 {partner.shopName}
               </h1>
               <p className="text-sm font-semibold text-[#B45309]">
@@ -749,7 +773,7 @@ export function PartnerPortalPage({
                   ? 'الحساب موقوف مؤقتاً من الإدارة'
                   : `حالة طلب الشراكة: ${REGISTRATION_STATUS_LABELS[partner.registrationStatus]}`}
               </p>
-              <p className="text-sm text-[#5B6B6D] leading-relaxed">
+              <p className="text-sm text-[#5B626D] leading-relaxed">
                 بمجرد اعتماد إدارة شركة الماسة للطلب يمكنك عرض أصنافك وأسعارها واستقبال
                 طلبات العملاء مباشرة.
               </p>
@@ -757,7 +781,7 @@ export function PartnerPortalPage({
                 <button
                   type="button"
                   onClick={() => setShowAgreement(true)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#0F766E] bg-[#0F766E]/8 border border-[#0F766E]/25 rounded-xl cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#0B57C2] bg-[#0B57C2]/8 border border-[#0B57C2]/25 rounded-xl cursor-pointer"
                 >
                   <FileText className="w-4 h-4" />
                   <span>عرض اتفاقية الشراكة</span>
@@ -776,7 +800,7 @@ export function PartnerPortalPage({
                 <button
                   type="button"
                   onClick={() => void handleSignOut()}
-                  className="px-4 py-2.5 text-xs sm:text-sm font-medium text-[#5B6B6D] border border-[#E5E0D5] rounded-xl cursor-pointer"
+                  className="px-4 py-2.5 text-xs sm:text-sm font-medium text-[#5B626D] border border-[#D9E4F5] rounded-xl cursor-pointer"
                 >
                   تسجيل خروج
                 </button>
@@ -785,10 +809,10 @@ export function PartnerPortalPage({
           ) : (
             <div className="space-y-6">
               {/* Header */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E5E0D5]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#D9E4F5]">
                 <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#5B6B6D]">
-                    <span className="font-semibold text-[#0F766E]">معرض شريك معتمد</span>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#5B626D]">
+                    <span className="font-semibold text-[#0B57C2]">معرض شريك معتمد</span>
                     <span aria-hidden="true">·</span>
                     <span>{partner.governorate}</span>
                     <span aria-hidden="true">·</span>
@@ -796,14 +820,14 @@ export function PartnerPortalPage({
                       عمولة التطبيق الداخلية: {partner.commissionRate}% (لا تظهر للعميل)
                     </span>
                   </div>
-                  <h1 className="text-2xl font-extrabold text-[#0F2A2E]">
+                  <h1 className="text-2xl font-extrabold text-[#0A1F4D]">
                     {partner.shopName}
                   </h1>
-                  <p className="text-xs sm:text-sm text-[#5B6B6D] flex flex-wrap items-center gap-2">
+                  <p className="text-xs sm:text-sm text-[#5B626D] flex flex-wrap items-center gap-2">
                     <span>
                       أ/ {partner.ownerName}{' '}
                       {partner.username ? (
-                        <span dir="ltr" className="text-[#0F766E]">
+                        <span dir="ltr" className="text-[#0B57C2]">
                           (@{partner.username})
                         </span>
                       ) : null}
@@ -822,7 +846,7 @@ export function PartnerPortalPage({
                   <button
                     type="button"
                     onClick={() => setShowAgreement(true)}
-                    className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F766E] bg-[#0F766E]/8 border border-[#0F766E]/25 rounded-lg cursor-pointer"
+                    className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B57C2] bg-[#0B57C2]/8 border border-[#0B57C2]/25 rounded-lg cursor-pointer"
                   >
                     <FileText className="w-3.5 h-3.5" />
                     <span>الاتفاقية</span>
@@ -831,14 +855,14 @@ export function PartnerPortalPage({
                     type="button"
                     onClick={() => user && void loadData(user.uid)}
                     aria-label="تحديث البيانات"
-                    className="h-9 px-3 inline-flex items-center justify-center rounded-lg border border-[#E5E0D5] text-[#0F2A2E] hover:bg-[#F4F2EC] cursor-pointer"
+                    className="h-9 px-3 inline-flex items-center justify-center rounded-lg border border-[#D9E4F5] text-[#0A1F4D] hover:bg-[#F1F6FD] cursor-pointer"
                   >
                     <RefreshCw className="w-4 h-4" />
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowChangePassword(true)}
-                    className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#0F766E] border border-[#0F766E]/25 hover:bg-[#0F766E]/8 rounded-lg cursor-pointer"
+                    className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#0B57C2] border border-[#0B57C2]/25 hover:bg-[#0B57C2]/8 rounded-lg cursor-pointer"
                   >
                     <KeyRound className="w-3.5 h-3.5" />
                     <span>تغيير كلمة المرور</span>
@@ -846,7 +870,7 @@ export function PartnerPortalPage({
                   <button
                     type="button"
                     onClick={() => void handleSignOut()}
-                    className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#5B6B6D] border border-[#E5E0D5] hover:bg-[#F4F2EC] rounded-lg cursor-pointer"
+                    className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#5B626D] border border-[#D9E4F5] hover:bg-[#F1F6FD] rounded-lg cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span>خروج</span>
@@ -862,15 +886,15 @@ export function PartnerPortalPage({
 
               {/* KPIs */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5E0D5]">
-                  <div className="text-xs text-[#5B6B6D]">الأصناف المعروضة</div>
-                  <div className="text-xl font-extrabold text-[#0F2A2E] tabular-nums mt-0.5">
+                <div className="p-3.5 rounded-xl bg-[#F8FAFF] border border-[#D9E4F5]">
+                  <div className="text-xs text-[#5B626D]">الأصناف المعروضة</div>
+                  <div className="text-xl font-extrabold text-[#0A1F4D] tabular-nums mt-0.5">
                     {products.length}
                   </div>
                 </div>
-                <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5E0D5]">
-                  <div className="text-xs text-[#5B6B6D]">إجمالي المبيعات</div>
-                  <div className="text-xl font-extrabold text-[#0F2A2E] tabular-nums mt-0.5">
+                <div className="p-3.5 rounded-xl bg-[#F8FAFF] border border-[#D9E4F5]">
+                  <div className="text-xs text-[#5B626D]">إجمالي المبيعات</div>
+                  <div className="text-xl font-extrabold text-[#0A1F4D] tabular-nums mt-0.5">
                     {summary.totalRecordedSales.toLocaleString('ar-EG')} ج.م
                   </div>
                 </div>
@@ -889,14 +913,14 @@ export function PartnerPortalPage({
               </div>
 
               {/* Navigation Tabs */}
-              <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-[#E5E0D5]">
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-[#D9E4F5]">
                 <button
                   type="button"
                   onClick={() => setActiveTab('products')}
                   className={`px-4 py-2 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
                     activeTab === 'products'
-                      ? 'border-[#0F766E] text-[#0F766E] bg-[#0F766E]/5'
-                      : 'border-transparent text-[#5B6B6D] hover:text-[#0F2A2E]'
+                      ? 'border-[#0B57C2] text-[#0B57C2] bg-[#0B57C2]/5'
+                      : 'border-transparent text-[#5B626D] hover:text-[#0A1F4D]'
                   }`}
                 >
                   <Package className="w-4 h-4" />
@@ -904,11 +928,35 @@ export function PartnerPortalPage({
                 </button>
                 <button
                   type="button"
+                  onClick={() => setActiveTab('inventory')}
+                  className={`px-4 py-2 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+                    activeTab === 'inventory'
+                      ? 'border-[#0B57C2] text-[#0B57C2] bg-[#0B57C2]/5'
+                      : 'border-transparent text-[#5B626D] hover:text-[#0A1F4D]'
+                  }`}
+                >
+                  <Package className="w-4 h-4" />
+                  المخزون والنواقص
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('accounts')}
+                  className={`px-4 py-2 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+                    activeTab === 'accounts'
+                      ? 'border-[#0B57C2] text-[#0B57C2] bg-[#0B57C2]/5'
+                      : 'border-transparent text-[#5B626D] hover:text-[#0A1F4D]'
+                  }`}
+                >
+                  <FileText className="w-4 h-4" />
+                  الحسابات والربح
+                </button>
+                <button
+                  type="button"
                   onClick={() => setActiveTab('orders')}
                   className={`px-4 py-2 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
                     activeTab === 'orders'
-                      ? 'border-[#0F766E] text-[#0F766E] bg-[#0F766E]/5'
-                      : 'border-transparent text-[#5B6B6D] hover:text-[#0F2A2E]'
+                      ? 'border-[#0B57C2] text-[#0B57C2] bg-[#0B57C2]/5'
+                      : 'border-transparent text-[#5B626D] hover:text-[#0A1F4D]'
                   }`}
                 >
                   <ShoppingBag className="w-4 h-4" />
@@ -920,8 +968,8 @@ export function PartnerPortalPage({
                   onClick={() => setActiveTab('invoices')}
                   className={`px-4 py-2 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
                     activeTab === 'invoices'
-                      ? 'border-[#0F766E] text-[#0F766E] bg-[#0F766E]/5'
-                      : 'border-transparent text-[#5B6B6D] hover:text-[#0F2A2E]'
+                      ? 'border-[#0B57C2] text-[#0B57C2] bg-[#0B57C2]/5'
+                      : 'border-transparent text-[#5B626D] hover:text-[#0A1F4D]'
                   }`}
                 >
                   <Printer className="w-4 h-4" />
@@ -932,8 +980,8 @@ export function PartnerPortalPage({
                   onClick={() => setActiveTab('sales')}
                   className={`px-4 py-2 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
                     activeTab === 'sales'
-                      ? 'border-[#0F766E] text-[#0F766E] bg-[#0F766E]/5'
-                      : 'border-transparent text-[#5B6B6D] hover:text-[#0F2A2E]'
+                      ? 'border-[#0B57C2] text-[#0B57C2] bg-[#0B57C2]/5'
+                      : 'border-transparent text-[#5B626D] hover:text-[#0A1F4D]'
                   }`}
                 >
                   <FileText className="w-4 h-4" />
@@ -944,8 +992,8 @@ export function PartnerPortalPage({
                   onClick={() => setActiveTab('reviews')}
                   className={`px-4 py-2 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
                     activeTab === 'reviews'
-                      ? 'border-[#0F766E] text-[#0F766E] bg-[#0F766E]/5'
-                      : 'border-transparent text-[#5B6B6D] hover:text-[#0F2A2E]'
+                      ? 'border-[#0B57C2] text-[#0B57C2] bg-[#0B57C2]/5'
+                      : 'border-transparent text-[#5B626D] hover:text-[#0A1F4D]'
                   }`}
                 >
                   <Star className="w-4 h-4" />
@@ -958,7 +1006,7 @@ export function PartnerPortalPage({
                   <button
                     type="button"
                     onClick={() => void Notification.requestPermission().then(setNotifyPermission)}
-                    className="h-9 px-3 rounded-lg bg-[#0F766E] text-white cursor-pointer"
+                    className="h-9 px-3 rounded-lg bg-[#0B57C2] text-white cursor-pointer"
                   >
                     تفعيل إشعار الطلبات
                   </button>
@@ -974,7 +1022,7 @@ export function PartnerPortalPage({
                       ]),
                     ])
                   }
-                  className="h-9 px-3 rounded-lg border border-[#E5E0D5] bg-white cursor-pointer"
+                  className="h-9 px-3 rounded-lg border border-[#D9E4F5] bg-white cursor-pointer"
                 >
                   تصدير الأصناف Excel
                 </button>
@@ -989,7 +1037,7 @@ export function PartnerPortalPage({
                       ]),
                     ])
                   }
-                  className="h-9 px-3 rounded-lg border border-[#E5E0D5] bg-white cursor-pointer"
+                  className="h-9 px-3 rounded-lg border border-[#D9E4F5] bg-white cursor-pointer"
                 >
                   تصدير الطلبات Excel
                 </button>
@@ -1004,7 +1052,7 @@ export function PartnerPortalPage({
                       ]),
                     ])
                   }
-                  className="h-9 px-3 rounded-lg border border-[#E5E0D5] bg-white cursor-pointer"
+                  className="h-9 px-3 rounded-lg border border-[#D9E4F5] bg-white cursor-pointer"
                 >
                   تصدير الفواتير المباشرة Excel
                 </button>
@@ -1038,14 +1086,14 @@ export function PartnerPortalPage({
               {activeTab === 'products' && (
                 <div className="space-y-5">
                   {/* Switch between Pre-built Checklist & Individual Product Cards */}
-                  <div className="flex flex-wrap items-center gap-2 bg-[#FAF9F6] border border-[#E5E0D5] rounded-2xl p-1.5">
+                  <div className="flex flex-wrap items-center gap-2 bg-[#F8FAFF] border border-[#D9E4F5] rounded-2xl p-1.5">
                     <button
                       type="button"
                       onClick={() => setProductViewMode('checklist')}
                       className={`flex-1 min-w-[170px] h-10 px-4 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
                         productViewMode === 'checklist'
-                          ? 'bg-[#0F766E] text-white shadow-sm'
-                          : 'text-[#5B6B6D] hover:text-[#0F2A2E] hover:bg-white'
+                          ? 'bg-[#0B57C2] text-white shadow-sm'
+                          : 'text-[#5B626D] hover:text-[#0A1F4D] hover:bg-white'
                       }`}
                     >
                       <ClipboardList className="w-4 h-4" />
@@ -1056,8 +1104,8 @@ export function PartnerPortalPage({
                       onClick={() => setProductViewMode('cards')}
                       className={`flex-1 min-w-[170px] h-10 px-4 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
                         productViewMode === 'cards'
-                          ? 'bg-[#0F2A2E] text-white shadow-sm'
-                          : 'text-[#5B6B6D] hover:text-[#0F2A2E] hover:bg-white'
+                          ? 'bg-[#0A1F4D] text-white shadow-sm'
+                          : 'text-[#5B626D] hover:text-[#0A1F4D] hover:bg-white'
                       }`}
                     >
                       <Package className="w-4 h-4" />
@@ -1101,14 +1149,14 @@ export function PartnerPortalPage({
                     <>
                   <form
                     onSubmit={(e) => void handleSaveProduct(e)}
-                    className="p-5 rounded-2xl bg-[#FAF9F6] border border-[#E5E0D5] space-y-3.5"
+                    className="p-5 rounded-2xl bg-[#F8FAFF] border border-[#D9E4F5] space-y-3.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="text-base font-extrabold text-[#0F2A2E] inline-flex items-center gap-1.5">
-                        <Plus className="w-4 h-4 text-[#0F766E]" />
+                      <h2 className="text-base font-extrabold text-[#0A1F4D] inline-flex items-center gap-1.5">
+                        <Plus className="w-4 h-4 text-[#0B57C2]" />
                         {editingProductId ? 'تعديل صنف بالمعرض' : 'إضافة صنف جديد للبيع'}
                       </h2>
-                      <span className="text-xs text-[#5B6B6D]">
+                      <span className="text-xs text-[#5B626D]">
                         تُضاف نسبة التطبيق ({partner.commissionRate}%) تلقائياً فوق سعرك الصافي — بدون خصم من المعرض
                       </span>
                     </div>
@@ -1120,12 +1168,12 @@ export function PartnerPortalPage({
                         value={prodTitle}
                         onChange={(e) => setProdTitle(e.target.value)}
                         placeholder="اسم الصنف (مثال: خلاط دش ألماني)"
-                        className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm"
+                        className="h-10 px-3 bg-white border border-[#D9E4F5] rounded-lg text-sm"
                       />
                       <select
                         value={prodCategory}
                         onChange={(e) => setProdCategory(e.target.value as ProductCategory)}
-                        className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm"
+                        className="h-10 px-3 bg-white border border-[#D9E4F5] rounded-lg text-sm"
                       >
                         {PRODUCT_CATEGORIES.map((cat) => (
                           <option key={cat} value={cat}>
@@ -1136,7 +1184,7 @@ export function PartnerPortalPage({
                       <select
                         value={prodUnit}
                         onChange={(e) => setProdUnit(e.target.value)}
-                        className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm"
+                        className="h-10 px-3 bg-white border border-[#D9E4F5] rounded-lg text-sm"
                       >
                         {PRODUCT_UNITS.map((u) => (
                           <option key={u} value={u}>
@@ -1151,7 +1199,7 @@ export function PartnerPortalPage({
                         value={prodQuantity}
                         onChange={(e) => setProdQuantity(e.target.value)}
                         placeholder="الكمية المتاحة (اختياري)"
-                        className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm tabular-nums"
+                        className="h-10 px-3 bg-white border border-[#D9E4F5] rounded-lg text-sm tabular-nums"
                       />
                       <input
                         type="number"
@@ -1160,7 +1208,7 @@ export function PartnerPortalPage({
                         value={prodPrice}
                         onChange={(e) => setProdPrice(e.target.value)}
                         placeholder="سعر المعرض الصافي (ج.م)"
-                        className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm tabular-nums"
+                        className="h-10 px-3 bg-white border border-[#D9E4F5] rounded-lg text-sm tabular-nums"
                       />
                     </div>
 
@@ -1170,14 +1218,14 @@ export function PartnerPortalPage({
                         value={prodDesc}
                         onChange={(e) => setProdDesc(e.target.value)}
                         placeholder="وصف مختصر / الماركة / الضمان (اختياري)"
-                        className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm"
+                        className="h-10 px-3 bg-white border border-[#D9E4F5] rounded-lg text-sm"
                       />
-                      <label className="inline-flex items-center gap-2 text-xs font-bold text-[#0F2A2E] cursor-pointer whitespace-nowrap">
+                      <label className="inline-flex items-center gap-2 text-xs font-bold text-[#0A1F4D] cursor-pointer whitespace-nowrap">
                         <input
                           type="checkbox"
                           checked={prodAvailable}
                           onChange={(e) => setProdAvailable(e.target.checked)}
-                          className="accent-[#0F766E] w-4 h-4"
+                          className="accent-[#0B57C2] w-4 h-4"
                         />
                         متاح حالياً للبيع
                       </label>
@@ -1185,7 +1233,7 @@ export function PartnerPortalPage({
 
                     {/* Optional Product Image */}
                     <div className="flex flex-wrap items-center gap-3 pt-1">
-                      <label className="inline-flex items-center gap-2 h-10 px-3.5 rounded-lg border border-dashed border-[#0F766E]/50 bg-white hover:bg-[#0F766E]/5 text-xs font-bold text-[#0F766E] cursor-pointer transition-colors">
+                      <label className="inline-flex items-center gap-2 h-10 px-3.5 rounded-lg border border-dashed border-[#0B57C2]/50 bg-white hover:bg-[#0B57C2]/5 text-xs font-bold text-[#0B57C2] cursor-pointer transition-colors">
                         {prodImageBusy ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
                         ) : (
@@ -1204,7 +1252,7 @@ export function PartnerPortalPage({
                         />
                       </label>
                       {prodImageData && (
-                        <div className="relative inline-flex items-center gap-2 bg-white border border-[#E5E0D5] rounded-lg p-1.5">
+                        <div className="relative inline-flex items-center gap-2 bg-white border border-[#D9E4F5] rounded-lg p-1.5">
                           <img
                             src={prodImageData}
                             alt="معاينة صورة الصنف"
@@ -1224,7 +1272,7 @@ export function PartnerPortalPage({
                           </button>
                         </div>
                       )}
-                      <span className="text-[11px] text-[#5B6B6D]">
+                      <span className="text-[11px] text-[#5B626D]">
                         تُضغط الصورة تلقائياً لتظهر بسرعة في معرض التجار.
                       </span>
                     </div>
@@ -1237,7 +1285,7 @@ export function PartnerPortalPage({
                       );
                       const addedFee = Math.max(0, Math.round((customerFinal - base) * 100) / 100);
                       return (
-                        <div className="text-xs text-[#5B6B6D] bg-white border border-[#E5E0D5] rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 tabular-nums">
+                        <div className="text-xs text-[#5B626D] bg-white border border-[#D9E4F5] rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 tabular-nums">
                           <span>
                             صافي المعرض (لك كاملاً):{' '}
                             <strong className="text-[#047857]">
@@ -1249,7 +1297,7 @@ export function PartnerPortalPage({
                           </span>
                           <span>
                             السعر المعروض للعميل:{' '}
-                            <strong className="text-[#0F2A2E]">
+                            <strong className="text-[#0A1F4D]">
                               {customerFinal.toLocaleString('ar-EG')} ج.م
                             </strong>
                           </span>
@@ -1268,7 +1316,7 @@ export function PartnerPortalPage({
                         <button
                           type="button"
                           onClick={resetProductForm}
-                          className="h-10 px-4 text-xs font-bold text-[#5B6B6D] border border-[#E5E0D5] rounded-xl cursor-pointer"
+                          className="h-10 px-4 text-xs font-bold text-[#5B626D] border border-[#D9E4F5] rounded-xl cursor-pointer"
                         >
                           إلغاء التعديل
                         </button>
@@ -1276,7 +1324,7 @@ export function PartnerPortalPage({
                       <button
                         type="submit"
                         disabled={prodBusy}
-                        className="h-10 px-5 inline-flex items-center gap-2 text-sm font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-xl cursor-pointer disabled:opacity-60"
+                        className="h-10 px-5 inline-flex items-center gap-2 text-sm font-bold text-white bg-[#0B57C2] hover:bg-[#0D2F62] rounded-xl cursor-pointer disabled:opacity-60"
                       >
                         {prodBusy && <Loader2 className="w-4 h-4 animate-spin" />}
                         <span>{editingProductId ? 'حفظ التعديلات' : 'إضافة الصنف للمعرض'}</span>
@@ -1285,7 +1333,7 @@ export function PartnerPortalPage({
                   </form>
 
                   {products.length === 0 ? (
-                    <div className="text-center py-10 text-sm text-[#5B6B6D] border border-dashed border-[#E5E0D5] rounded-xl">
+                    <div className="text-center py-10 text-sm text-[#5B626D] border border-dashed border-[#D9E4F5] rounded-xl">
                       لم تضف أي أصناف بعد. أضف أصنافك وأسعارها لتظهر في صفحة معرض التجار.
                     </div>
                   ) : (
@@ -1298,19 +1346,19 @@ export function PartnerPortalPage({
                         return (
                           <div
                             key={p.id}
-                            className="border border-[#E5E0D5] rounded-xl p-4 bg-white flex flex-col justify-between gap-3"
+                            className="border border-[#D9E4F5] rounded-xl p-4 bg-white flex flex-col justify-between gap-3"
                           >
                             <div className="flex items-start gap-3">
                               {p.imageData && (
                                 <img
                                   src={p.imageData}
                                   alt={p.title}
-                                  className="w-16 h-16 rounded-xl object-cover border border-[#E5E0D5] shrink-0"
+                                  className="w-16 h-16 rounded-xl object-cover border border-[#D9E4F5] shrink-0"
                                 />
                               )}
                               <div className="flex-1 min-w-0">
                               <div className="flex items-center justify-between gap-2 mb-1">
-                                <span className="text-[11px] font-bold text-[#0F766E] bg-[#0F766E]/8 px-2 py-0.5 rounded-md">
+                                <span className="text-[11px] font-bold text-[#0B57C2] bg-[#0B57C2]/8 px-2 py-0.5 rounded-md">
                                   {p.category}
                                 </span>
                                 <button
@@ -1319,30 +1367,30 @@ export function PartnerPortalPage({
                                   className={`text-[11px] font-bold px-2 py-0.5 rounded-md cursor-pointer ${
                                     p.available
                                       ? 'bg-[#ECFDF5] text-[#047857]'
-                                      : 'bg-[#F4F2EC] text-[#5B6B6D]'
+                                      : 'bg-[#F1F6FD] text-[#5B626D]'
                                   }`}
                                 >
                                   {p.available ? 'متاح' : 'غير متاح'}
                                 </button>
                               </div>
-                              <h3 className="text-sm font-extrabold text-[#0F2A2E]">{p.title}</h3>
+                              <h3 className="text-sm font-extrabold text-[#0A1F4D]">{p.title}</h3>
                               {typeof p.stockQuantity === 'number' && (
                                 <div className="text-[11px] font-semibold text-[#0369A1] mt-0.5 tabular-nums">
                                   الكمية المتاحة: {p.stockQuantity.toLocaleString('ar-EG')} {p.unit}
                                 </div>
                               )}
                               {p.description && (
-                                <p className="text-xs text-[#5B6B6D] mt-1">{p.description}</p>
+                                <p className="text-xs text-[#5B626D] mt-1">{p.description}</p>
                               )}
                               </div>
                             </div>
 
-                            <div className="pt-3 border-t border-[#F4F2EC] flex flex-wrap items-center justify-between gap-2">
+                            <div className="pt-3 border-t border-[#F1F6FD] flex flex-wrap items-center justify-between gap-2">
                               <div className="tabular-nums">
-                                <span className="text-base font-extrabold text-[#0F2A2E]">
+                                <span className="text-base font-extrabold text-[#0A1F4D]">
                                   {p.price.toLocaleString('ar-EG')} ج.م
                                 </span>
-                                <span className="text-[11px] text-[#5B6B6D] mr-1">/{p.unit}</span>
+                                <span className="text-[11px] text-[#5B626D] mr-1">/{p.unit}</span>
                                 <div className="text-[11px] text-[#047857] font-semibold">
                                   صافي المعرض: {shopNet.toLocaleString('ar-EG')} ج.م · إضافة التطبيق ({partner.commissionRate}%): {fee.toLocaleString('ar-EG')} ج.م
                                 </div>
@@ -1352,7 +1400,7 @@ export function PartnerPortalPage({
                                 <button
                                   type="button"
                                   onClick={() => handleEditProduct(p)}
-                                  className="h-8 px-2.5 inline-flex items-center gap-1 text-xs font-semibold text-[#0F766E] border border-[#0F766E]/25 rounded-lg cursor-pointer"
+                                  className="h-8 px-2.5 inline-flex items-center gap-1 text-xs font-semibold text-[#0B57C2] border border-[#0B57C2]/25 rounded-lg cursor-pointer"
                                 >
                                   <Pencil className="w-3.5 h-3.5" />
                                   تعديل
@@ -1392,11 +1440,11 @@ export function PartnerPortalPage({
               {activeTab === 'orders' && (
                 <div className="space-y-3">
                   {storeOrders.length === 0 ? (
-                    <div className="text-center py-10 text-sm text-[#5B6B6D] border border-dashed border-[#E5E0D5] rounded-xl">
+                    <div className="text-center py-10 text-sm text-[#5B626D] border border-dashed border-[#D9E4F5] rounded-xl">
                       لا توجد طلبات شراء من العملاء حالياً.
                     </div>
                   ) : (
-                    <div className="divide-y divide-[#E5E0D5] border border-[#E5E0D5] rounded-xl px-4 bg-white">
+                    <div className="divide-y divide-[#D9E4F5] border border-[#D9E4F5] rounded-xl px-4 bg-white">
                       {storeOrders.map((order) => {
                         const isBusy = busyOrderId === order.id;
                         const { baseAmount: shopNet, appShare: fee } = extractBaseAndMarkup(
@@ -1409,26 +1457,26 @@ export function PartnerPortalPage({
                             className="py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
                           >
                             <div className="space-y-1">
-                              <div className="flex flex-wrap items-center gap-2 text-xs text-[#5B6B6D]">
-                                <span dir="ltr" className="font-bold text-[#0F766E] tabular-nums">
+                              <div className="flex flex-wrap items-center gap-2 text-xs text-[#5B626D]">
+                                <span dir="ltr" className="font-bold text-[#0B57C2] tabular-nums">
                                   {order.referenceCode}
                                 </span>
                                 {order.invoiceCode && (
                                   <>
                                     <span>·</span>
-                                    <span dir="ltr" className="font-bold text-[#0F2A2E] tabular-nums">
+                                    <span dir="ltr" className="font-bold text-[#0A1F4D] tabular-nums">
                                       فاتورة: {order.invoiceCode}
                                     </span>
                                   </>
                                 )}
                                 <span>·</span>
-                                <span className="font-bold text-[#0F2A2E]">
+                                <span className="font-bold text-[#0A1F4D]">
                                   {STORE_ORDER_STATUS_LABELS[order.status]}
                                 </span>
                                 {order.paymentMethod && (
                                   <>
                                     <span>·</span>
-                                    <span className="px-2 py-0.5 rounded-md bg-[#FAF9F6] border border-[#E5E0D5] text-[#0F2A2E] font-bold">
+                                    <span className="px-2 py-0.5 rounded-md bg-[#F8FAFF] border border-[#D9E4F5] text-[#0A1F4D] font-bold">
                                       {STORE_PAYMENT_METHOD_LABELS[order.paymentMethod]}
                                       {order.paymentMethod !== 'cod' && order.paymentStatus
                                         ? ` — ${STORE_PAYMENT_STATUS_LABELS[order.paymentStatus]}`
@@ -1445,17 +1493,17 @@ export function PartnerPortalPage({
                                   </>
                                 )}
                               </div>
-                              <div className="text-sm sm:text-base font-extrabold text-[#0F2A2E]">
+                              <div className="text-sm sm:text-base font-extrabold text-[#0A1F4D]">
                                 {order.productTitle} × {order.quantity} {order.unit}
                               </div>
-                              <div className="text-xs text-[#5B6B6D]">
-                                العميل: <strong className="text-[#0F2A2E]">{order.customerName}</strong> ·{' '}
+                              <div className="text-xs text-[#5B626D]">
+                                العميل: <strong className="text-[#0A1F4D]">{order.customerName}</strong> ·{' '}
                                 {order.area} · {order.address}
                               </div>
                               {order.notes && (
-                                <p className="text-xs text-[#5B6B6D]">ملاحظات: {order.notes}</p>
+                                <p className="text-xs text-[#5B626D]">ملاحظات: {order.notes}</p>
                               )}
-                              <div className="text-xs font-bold tabular-nums text-[#0F2A2E]">
+                              <div className="text-xs font-bold tabular-nums text-[#0A1F4D]">
                                 الإجمالي للعميل: {order.totalAmount.toLocaleString('ar-EG')} ج.م ·{' '}
                                 <span className="text-[#047857]">
                                   صافي المعرض: {shopNet.toLocaleString('ar-EG')} ج.م
@@ -1474,17 +1522,20 @@ export function PartnerPortalPage({
                                   type="button"
                                   disabled={isBusy}
                                   onClick={() => void handleConfirmAndRecordSale(order)}
-                                  className="h-9 px-3 text-xs font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-lg cursor-pointer disabled:opacity-50"
+                                  className="h-9 px-3 text-xs font-bold text-white bg-[#0B57C2] hover:bg-[#0D2F62] rounded-lg cursor-pointer disabled:opacity-50"
                                 >
                                   قبول الطلب وعمل الفاتورة (إضافة {partner.commissionRate}%)
                                 </button>
                               )}
 
-                              {order.saleRecorded && order.status !== 'cancelled' && (
+                              {(order.saleRecorded ||
+                                order.status === 'confirmed' ||
+                                order.status === 'delivered') &&
+                                order.status !== 'cancelled' && (
                                 <button
                                   type="button"
                                   onClick={() => openOrderInvoice(order)}
-                                  className="h-9 px-3 text-xs font-bold text-[#0F766E] border border-[#0F766E] rounded-lg cursor-pointer"
+                                  className="h-9 px-3 text-xs font-bold text-[#0B57C2] border border-[#0B57C2] rounded-lg cursor-pointer"
                                 >
                                   فاتورة العميل
                                 </button>
@@ -1500,7 +1551,7 @@ export function PartnerPortalPage({
                                       e.target.value as StoreOrderStatus
                                     )
                                   }
-                                  className="h-9 px-2.5 bg-white border border-[#E5E0D5] rounded-lg text-xs font-medium cursor-pointer"
+                                  className="h-9 px-2.5 bg-white border border-[#D9E4F5] rounded-lg text-xs font-medium cursor-pointer"
                                 >
                                   <option value="new">طلب جديد</option>
                                   <option value="confirmed">تم التأكيد والتجهيز</option>
@@ -1520,7 +1571,7 @@ export function PartnerPortalPage({
                               </a>
                               <a
                                 href={`tel:${order.phone}`}
-                                className="h-9 px-2.5 inline-flex items-center gap-1 text-xs font-medium text-[#0F2A2E] border border-[#E5E0D5] rounded-lg"
+                                className="h-9 px-2.5 inline-flex items-center gap-1 text-xs font-medium text-[#0A1F4D] border border-[#D9E4F5] rounded-lg"
                               >
                                 <Phone className="w-3.5 h-3.5" />
                                 اتصال
@@ -1539,6 +1590,21 @@ export function PartnerPortalPage({
                 onClose={() => setOrderInvoice(null)}
               />
 
+              {activeTab === 'inventory' && (
+                <InventoryTab products={products} onProductsChanged={setProducts} />
+              )}
+
+              {activeTab === 'accounts' && partner.authUid && (
+                <AccountsTab
+                  uid={partner.authUid}
+                  rate={partner.commissionRate}
+                  shopName={partner.shopName}
+                  products={products}
+                  invoices={invoices}
+                  orders={storeOrders}
+                />
+              )}
+
               {/* TAB: DIRECT INVOICES & PRINTING */}
               {activeTab === 'invoices' && (
                 <PartnerInvoiceTab
@@ -1546,6 +1612,16 @@ export function PartnerPortalPage({
                   products={products}
                   invoices={invoices}
                   onInvoiceCreated={(invoice, sale) => {
+                    setProducts((prev) =>
+                      prev.map((p) => {
+                        const sold = invoice.items
+                          .filter((l) => l.productId === p.id)
+                          .reduce((n, l) => n + l.quantity, 0);
+                        return sold && typeof p.stockQuantity === 'number'
+                          ? { ...p, stockQuantity: Math.max(0, p.stockQuantity - sold) }
+                          : p;
+                      })
+                    );
                     setInvoices((prev) =>
                       prev.some((inv) => inv.id === invoice.id) ? prev : [invoice, ...prev]
                     );
@@ -1575,14 +1651,14 @@ export function PartnerPortalPage({
                   <form
                     onSubmit={(e) => void handleCreateSale(e)}
                     noValidate
-                    className="p-5 rounded-2xl bg-[#FAF9F6] border border-[#E5E0D5] space-y-4"
+                    className="p-5 rounded-2xl bg-[#F8FAFF] border border-[#D9E4F5] space-y-4"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="text-base font-bold text-[#0F2A2E] inline-flex items-center gap-2">
-                        <Plus className="w-4 h-4 text-[#0F766E]" aria-hidden="true" />
+                      <h2 className="text-base font-bold text-[#0A1F4D] inline-flex items-center gap-2">
+                        <Plus className="w-4 h-4 text-[#0B57C2]" aria-hidden="true" />
                         <span>تسجيل عملية بيع / فاتورة يدوية</span>
                       </h2>
-                      <span className="text-xs text-[#5B6B6D]">
+                      <span className="text-xs text-[#5B626D]">
                         تُرسل للإدارة للموافقة واعتماد النسبة ({partner.commissionRate}%)
                       </span>
                     </div>
@@ -1593,20 +1669,20 @@ export function PartnerPortalPage({
                         value={customerName}
                         onChange={(e) => setCustomerName(e.target.value)}
                         placeholder="اسم العميل"
-                        className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm"
+                        className="h-10 px-3 bg-white border border-[#D9E4F5] rounded-lg text-sm"
                       />
                       <input
                         type="text"
                         value={invoiceRef}
                         onChange={(e) => setInvoiceRef(e.target.value)}
                         placeholder="رقم الفاتورة (اختياري)"
-                        className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm"
+                        className="h-10 px-3 bg-white border border-[#D9E4F5] rounded-lg text-sm"
                       />
                       <input
                         type="date"
                         value={saleDate}
                         onChange={(e) => setSaleDate(e.target.value)}
-                        className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm tabular-nums"
+                        className="h-10 px-3 bg-white border border-[#D9E4F5] rounded-lg text-sm tabular-nums"
                       />
                       <input
                         type="number"
@@ -1615,7 +1691,7 @@ export function PartnerPortalPage({
                         value={saleAmount}
                         onChange={(e) => setSaleAmount(e.target.value)}
                         placeholder="سعر المعرض الصافي (ج.م)"
-                        className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm tabular-nums"
+                        className="h-10 px-3 bg-white border border-[#D9E4F5] rounded-lg text-sm tabular-nums"
                       />
                     </div>
 
@@ -1625,9 +1701,9 @@ export function PartnerPortalPage({
                         value={description}
                         onChange={(e) => setDescription(e.target.value)}
                         placeholder="تفاصيل الأصناف المباعة"
-                        className="sm:col-span-2 h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm"
+                        className="sm:col-span-2 h-10 px-3 bg-white border border-[#D9E4F5] rounded-lg text-sm"
                       />
-                      <div className="text-xs sm:text-sm font-semibold text-[#0F766E] bg-[#0F766E]/8 border border-[#0F766E]/25 rounded-lg px-3 py-2 text-center tabular-nums">
+                      <div className="text-xs sm:text-sm font-semibold text-[#0B57C2] bg-[#0B57C2]/8 border border-[#0B57C2]/25 rounded-lg px-3 py-2 text-center tabular-nums">
                         للعميل: {previewCustomerTotal.toLocaleString('ar-EG')} · إضافة التطبيق: {previewShare.toLocaleString('ar-EG')} ج.م
                       </div>
                     </div>
@@ -1663,7 +1739,7 @@ export function PartnerPortalPage({
                       <button
                         type="submit"
                         disabled={submitting}
-                        className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-xl cursor-pointer disabled:opacity-60"
+                        className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-[#0B57C2] hover:bg-[#0D2F62] rounded-xl cursor-pointer disabled:opacity-60"
                       >
                         {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
                         <span>إرسال العملية لموافقة الإدارة</span>
@@ -1672,20 +1748,20 @@ export function PartnerPortalPage({
                   </form>
 
                   {sales.length === 0 ? (
-                    <div className="text-center py-10 text-sm text-[#5B6B6D] border border-dashed border-[#E5E0D5] rounded-xl">
+                    <div className="text-center py-10 text-sm text-[#5B626D] border border-dashed border-[#D9E4F5] rounded-xl">
                       لم يتم تسجيل أي عمليات بيع بعد.
                     </div>
                   ) : (
-                    <div className="divide-y divide-[#E5E0D5] border border-[#E5E0D5] rounded-xl px-4 bg-white">
+                    <div className="divide-y divide-[#D9E4F5] border border-[#D9E4F5] rounded-xl px-4 bg-white">
                       {sales.map((sale) => (
                         <div
                           key={sale.id}
                           className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                         >
                           <div className="space-y-1 min-w-0">
-                            <div className="flex flex-wrap items-center gap-2 text-xs text-[#5B6B6D]">
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-[#5B626D]">
                               <span
-                                className="font-semibold text-[#0F766E] tabular-nums"
+                                className="font-semibold text-[#0B57C2] tabular-nums"
                                 dir="ltr"
                               >
                                 {sale.referenceCode}
@@ -1697,23 +1773,23 @@ export function PartnerPortalPage({
                               <span aria-hidden="true">·</span>
                               <span className="tabular-nums">{sale.saleDate}</span>
                             </div>
-                            <div className="text-sm sm:text-base font-bold text-[#0F2A2E]">
+                            <div className="text-sm sm:text-base font-bold text-[#0A1F4D]">
                               {sale.customerName}
                               {sale.invoiceRef ? ` — فاتورة ${sale.invoiceRef}` : ''}
                             </div>
-                            <p className="text-xs text-[#5B6B6D]">{sale.description}</p>
+                            <p className="text-xs text-[#5B626D]">{sale.description}</p>
                             {sale.adminNote && (
-                              <p className="text-xs text-[#0F766E] font-medium">
+                              <p className="text-xs text-[#0B57C2] font-medium">
                                 ملاحظة الإدارة: {sale.adminNote}
                               </p>
                             )}
                           </div>
 
                           <div className="text-right sm:text-left shrink-0 space-y-0.5 tabular-nums">
-                            <div className="text-sm sm:text-base font-extrabold text-[#0F2A2E]">
+                            <div className="text-sm sm:text-base font-extrabold text-[#0A1F4D]">
                               {sale.saleAmount.toLocaleString('ar-EG')} ج.م
                             </div>
-                            <div className="text-xs font-semibold text-[#0F766E]">
+                            <div className="text-xs font-semibold text-[#0B57C2]">
                               نسبة الشركة ({sale.commissionRate}%):{' '}
                               {sale.companyShare.toLocaleString('ar-EG')} ج.م
                             </div>
@@ -1729,18 +1805,18 @@ export function PartnerPortalPage({
               {activeTab === 'reviews' && (
                 <div className="space-y-3">
                   {reviews.length === 0 ? (
-                    <div className="text-center py-10 text-sm text-[#5B6B6D] border border-dashed border-[#E5E0D5] rounded-xl">
+                    <div className="text-center py-10 text-sm text-[#5B626D] border border-dashed border-[#D9E4F5] rounded-xl">
                       لا توجد تقييمات للمتجر حتى الآن. تظهر التقييمات هنا بعد تأكيد وتنفيذ
                       طلبات العملاء.
                     </div>
                   ) : (
-                    <div className="divide-y divide-[#E5E0D5] border border-[#E5E0D5] rounded-xl px-4 bg-white">
+                    <div className="divide-y divide-[#D9E4F5] border border-[#D9E4F5] rounded-xl px-4 bg-white">
                       {reviews.map((rev) => (
                         <div key={rev.id} className="py-4 space-y-1">
                           <div className="flex items-center justify-between gap-2">
-                            <div className="text-xs sm:text-sm font-bold text-[#0F2A2E]">
+                            <div className="text-xs sm:text-sm font-bold text-[#0A1F4D]">
                               {rev.reviewerName}{' '}
-                              <span dir="ltr" className="text-xs font-normal text-[#5B6B6D] mr-1">
+                              <span dir="ltr" className="text-xs font-normal text-[#5B626D] mr-1">
                                 ({rev.referenceCode})
                               </span>
                             </div>
@@ -1756,7 +1832,7 @@ export function PartnerPortalPage({
                             </span>
                           </div>
                           {rev.comment && (
-                            <p className="text-xs sm:text-sm text-[#5B6B6D]">{rev.comment}</p>
+                            <p className="text-xs sm:text-sm text-[#5B626D]">{rev.comment}</p>
                           )}
                         </div>
                       ))}

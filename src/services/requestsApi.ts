@@ -3095,6 +3095,16 @@ export async function updateStoreOrderStatus(
   }
 }
 
+export async function setProductStock(productId: string, qty: number, add: boolean): Promise<number> {
+  const productRef = doc(db, MERCHANT_PRODUCTS_COLLECTION, productId);
+  return runTransaction(db, async (tx) => {
+    const current = Number((await tx.get(productRef)).data()?.stockQuantity) || 0;
+    const next = Math.max(0, Math.min(100000, Math.round(add ? current + qty : qty)));
+    tx.update(productRef, { stockQuantity: next, updatedAt: serverTimestamp() });
+    return next;
+  });
+}
+
 async function adjustProductStock(productId: string, delta: number): Promise<void> {
   try {
     const productRef = doc(db, MERCHANT_PRODUCTS_COLLECTION, productId);
@@ -3115,25 +3125,104 @@ async function adjustProductStock(productId: string, delta: number): Promise<voi
 export async function confirmStoreOrderAndRecordSale(
   order: StoreOrder,
   partner: Partner
-): Promise<PartnerSale> {
-  const sale = await createPartnerSale({
-    partner,
-    customerName: order.customerName,
-    invoiceRef: order.referenceCode,
-    description: `${order.productTitle} × ${order.quantity} ${order.unit}`,
-    saleDate: new Date().toISOString().slice(0, 10),
-    saleAmount: order.totalAmount,
-    status: 'pending_approval',
-  });
+): Promise<PartnerSale | null> {
+  const orderRef = doc(db, STORE_ORDERS_COLLECTION, order.id);
+  const trackingRef = doc(db, STORE_TRACKING_COLLECTION, order.referenceCode);
+  const deterministicSaleId = `ps_sto_${order.id}`;
+  const saleRef = doc(db, PARTNER_SALES_COLLECTION, deterministicSaleId);
+
+  let alreadyRecorded = order.saleRecorded;
+  let saleAlreadyExists = false;
+  let alreadyConfirmed = order.status === 'confirmed';
 
   try {
+    const [orderSnap, saleSnap] = await Promise.all([
+      getDoc(orderRef),
+      getDoc(saleRef),
+    ]);
+    if (orderSnap.exists()) {
+      const data = orderSnap.data();
+      if (data.saleRecorded === true) {
+        alreadyRecorded = true;
+      }
+      if (data.status === 'confirmed') {
+        alreadyConfirmed = true;
+      }
+    }
+    if (saleSnap.exists()) {
+      saleAlreadyExists = true;
+    }
+  } catch {
+    // Proceed to atomic batch; deterministic sale ID prevents duplicate creation under rules
+  }
+
+  if (alreadyRecorded && alreadyConfirmed) {
+    return null;
+  }
+
+  let createdSale: PartnerSale | null = null;
+  try {
     const batch = writeBatch(db);
-    batch.update(doc(db, STORE_ORDERS_COLLECTION, order.id), {
+
+    if (!alreadyRecorded && !saleAlreadyExists) {
+      const referenceCode = generateRefCode('PT');
+      const saleDate = new Date().toISOString().slice(0, 10);
+      const amount = Math.max(0, Math.min(10000000, Number(order.totalAmount) || 0));
+      const rate = Math.min(50, Math.max(0, partner.commissionRate));
+      const { appShare: companyShare } = extractBaseAndMarkup(amount, rate);
+      const rawShopName = clamp(partner.shopName, 120);
+      const rawOwnerName = clamp(partner.ownerName, 100);
+      const rawCustomerName = clamp(order.customerName, 100);
+      const description = clamp(`${order.productTitle} × ${order.quantity} ${order.unit}`, 400);
+      const invoiceRef = clamp(order.referenceCode, 60);
+
+      const salePayload: Record<string, unknown> = {
+        referenceCode,
+        partnerId: partner.id,
+        shopName: rawShopName.length >= 2 ? rawShopName : 'المعرض',
+        ownerName: rawOwnerName.length >= 2 ? rawOwnerName : 'المعرض',
+        customerName: rawCustomerName.length >= 2 ? rawCustomerName : 'عميل',
+        invoiceRef,
+        description,
+        saleDate,
+        saleAmount: amount,
+        commissionRate: rate,
+        companyShare,
+        status: 'pending_approval' as PartnerSaleStatus,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (partner.authUid) {
+        salePayload.partnerAuthUid = clamp(partner.authUid, 128);
+      }
+
+      batch.set(saleRef, salePayload);
+
+      createdSale = {
+        id: deterministicSaleId,
+        referenceCode,
+        partnerId: partner.id,
+        partnerAuthUid: partner.authUid,
+        shopName: salePayload.shopName as string,
+        ownerName: salePayload.ownerName as string,
+        customerName: salePayload.customerName as string,
+        invoiceRef,
+        description,
+        saleDate,
+        saleAmount: amount,
+        commissionRate: rate,
+        companyShare,
+        status: 'pending_approval',
+        createdAt: new Date().toISOString(),
+      };
+    }
+
+    batch.update(orderRef, {
       status: 'confirmed' as StoreOrderStatus,
       saleRecorded: true,
       updatedAt: serverTimestamp(),
     });
-    batch.update(doc(db, STORE_TRACKING_COLLECTION, order.referenceCode), {
+    batch.update(trackingRef, {
       status: 'confirmed' as StoreOrderStatus,
       updatedAt: serverTimestamp(),
     });
@@ -3142,9 +3231,11 @@ export async function confirmStoreOrderAndRecordSale(
     handleFirestoreError(error, OperationType.UPDATE, `${STORE_ORDERS_COLLECTION}/${order.id}`);
   }
 
-  // خصم الكمية المباعة من المخزون (إن كان المعرض مسجّل كمية للصنف)
-  await adjustProductStock(order.productId, -order.quantity);
-  return sale;
+  // خصم الكمية المباعة من المخزون مرة واحدة فقط (عند التسجيل الفعلي الأول)
+  if (createdSale) {
+    await adjustProductStock(order.productId, -order.quantity);
+  }
+  return createdSale;
 }
 
 export async function fetchPublicMerchantReviews(): Promise<MerchantReview[]> {
@@ -3678,6 +3769,11 @@ export async function createPartnerInvoiceAndSale(input: {
     createdAt: nowIso,
     updatedAt: nowIso,
   };
+
+  // فاتورة المحل بتخصم من المخزون
+  for (const line of input.items) {
+    if (line.productId) await adjustProductStock(line.productId, -line.quantity);
+  }
 
   return { invoice, sale };
 }

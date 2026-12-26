@@ -333,7 +333,7 @@ export function UnifiedLoginPage({
           <span>العودة للرئيسية</span>
         </button>
 
-        <section className="almasa-glass-card border border-[#E0DDD5] rounded-2xl overflow-hidden shadow-[0_12px_36px_rgba(11,38,41,0.08)]">
+        <section className="almasa-glass-card border border-[#D6E2F4] rounded-2xl overflow-hidden shadow-[0_12px_36px_rgba(7, 26, 66,0.08)]">
           <div className="almasa-hero-surface px-6 py-7 text-center text-white space-y-3">
             <div className="flex justify-center">
               <BrandLogo variant="light" size="md" />
@@ -342,7 +342,7 @@ export function UnifiedLoginPage({
               <h1 className="font-display text-2xl font-extrabold">
                 {pendingGoogleUser ? 'إكمال بيانات الحساب' : 'تسجيل الدخول الموحّد'}
               </h1>
-              <p className="text-xs sm:text-sm text-[#CCFBF1] leading-relaxed">
+              <p className="text-xs sm:text-sm text-[#CCDFFB] leading-relaxed">
                 {pendingGoogleUser
                   ? 'خطوة أخيرة لتحديد نوع حسابك وإدخال رقم الهاتف والمنطقة'
                   : 'بوابة واحدة للجميع · يوجّهك النظام تلقائياً إلى صفحتك الخاصة (إدارة · فني · معرض/شريك · عميل)'}
@@ -365,12 +365,12 @@ export function UnifiedLoginPage({
                     </span>
                   </div>
                   {linkedFromAnonymous && (
-                    <p className="text-[#0F766E] font-medium">
+                    <p className="text-[#0B57C2] font-medium">
                       تم ربط طلباتك السابقة بهذا الحساب تلقائياً ولن تضيع.
                     </p>
                   )}
                   {switchedToExistingAccount && (
-                    <p className="text-[#0F766E] font-medium">
+                    <p className="text-[#0B57C2] font-medium">
                       هذا الحساب مسجل مسبقاً — تم تسجيل الدخول إليه.
                     </p>
                   )}
@@ -389,7 +389,7 @@ export function UnifiedLoginPage({
                       }}
                       className={`h-11 inline-flex items-center justify-center gap-2 rounded-xl border text-sm font-semibold cursor-pointer transition-colors ${
                         onboardRole === 'customer'
-                          ? 'bg-[#CCFBF1] border-[#0F766E] text-[#0F766E]'
+                          ? 'bg-[#CCDFFB] border-[#0B57C2] text-[#0B57C2]'
                           : 'bg-[#F4F8FC] border-[#CBD5E1] text-[#334155] hover:bg-[#E7F0F9]'
                       }`}
                     >
@@ -404,7 +404,7 @@ export function UnifiedLoginPage({
                       }}
                       className={`h-11 inline-flex items-center justify-center gap-2 rounded-xl border text-sm font-semibold cursor-pointer transition-colors ${
                         onboardRole === 'technician'
-                          ? 'bg-[#CCFBF1] border-[#0F766E] text-[#0F766E]'
+                          ? 'bg-[#CCDFFB] border-[#0B57C2] text-[#0B57C2]'
                           : 'bg-[#F4F8FC] border-[#CBD5E1] text-[#334155] hover:bg-[#E7F0F9]'
                       }`}
                     >
@@ -524,7 +524,7 @@ export function UnifiedLoginPage({
                         type="checkbox"
                         checked={onboardContractAccepted}
                         onChange={(e) => setOnboardContractAccepted(e.target.checked)}
-                        className="w-4 h-4 mt-0.5 accent-[#0F766E]"
+                        className="w-4 h-4 mt-0.5 accent-[#0B57C2]"
                       />
                       <span className="leading-relaxed">
                         أوافق على بنود عقد العمل مع شركة الماسة (يبقى الحساب قيد المراجعة
@@ -546,7 +546,7 @@ export function UnifiedLoginPage({
                 <button
                   type="submit"
                   disabled={onboardBusy}
-                  className="w-full h-11 inline-flex items-center justify-center gap-2 text-sm font-bold text-white bg-[#0F766E] hover:bg-[#0D5F59] rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+                  className="w-full h-11 inline-flex items-center justify-center gap-2 text-sm font-bold text-white bg-[#0B57C2] hover:bg-[#08459C] rounded-xl transition-colors cursor-pointer disabled:opacity-60"
                 >
                   {onboardBusy && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>
@@ -640,7 +640,7 @@ export function UnifiedLoginPage({
                   <button
                     type="submit"
                     disabled={busy}
-                    className="w-full h-11 inline-flex items-center justify-center gap-2 text-sm font-bold text-white bg-[#0F766E] hover:bg-[#0D5F59] rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+                    className="w-full h-11 inline-flex items-center justify-center gap-2 text-sm font-bold text-white bg-[#0B57C2] hover:bg-[#08459C] rounded-xl transition-colors cursor-pointer disabled:opacity-60"
                   >
                     {busy ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -714,11 +714,11 @@ export function UnifiedLoginPage({
                   </p>
                 </div>
 
-                <div className="pt-4 border-t border-[#E0DDD5] grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="pt-4 border-t border-[#D6E2F4] grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <button
                     type="button"
                     onClick={() => onOpenRegister('customer')}
-                    className="h-10 inline-flex items-center justify-center gap-1.5 text-xs sm:text-sm font-semibold text-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] rounded-xl cursor-pointer"
+                    className="h-10 inline-flex items-center justify-center gap-1.5 text-xs sm:text-sm font-semibold text-[#0B57C2] bg-[#CCDFFB] hover:bg-[#99BEF6] rounded-xl cursor-pointer"
                   >
                     <UserPlus className="w-4 h-4" aria-hidden="true" />
                     <span>تسجيل حساب جديد</span>
@@ -726,7 +726,7 @@ export function UnifiedLoginPage({
                   <button
                     type="button"
                     onClick={onGuestBooking}
-                    className="h-10 inline-flex items-center justify-center gap-1.5 text-xs sm:text-sm font-semibold text-[#0F2A2E] border border-[#D4D0C7] hover:bg-[#F4F2EC] rounded-xl cursor-pointer"
+                    className="h-10 inline-flex items-center justify-center gap-1.5 text-xs sm:text-sm font-semibold text-[#0A1F4D] border border-[#D4D0C7] hover:bg-[#F1F6FD] rounded-xl cursor-pointer"
                   >
                     <span>طلب خدمة بدون تسجيل</span>
                     <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />

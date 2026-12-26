@@ -38,8 +38,8 @@ export function Navbar({
   const linkClass = (isActive: boolean) =>
     `inline-flex items-center py-1 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
       isActive
-        ? 'text-[#0F2A2E] underline underline-offset-8 decoration-[#0F766E] decoration-2'
-        : 'text-[#526163] hover:text-[#0F2A2E]'
+        ? 'text-[#0A1F4D] underline underline-offset-8 decoration-[#0B57C2] decoration-2'
+        : 'text-[#525963] hover:text-[#0A1F4D]'
     }`;
 
   const roleLabel =
@@ -54,7 +54,7 @@ export function Navbar({
             : 'تسجيل الدخول';
 
   return (
-    <header className="no-print sticky top-0 z-40 bg-[#FAF9F6]/90 backdrop-blur-md border-b border-[#E0DDD5]">
+    <header className="no-print sticky top-0 z-40 bg-[#F8FAFF]/90 backdrop-blur-md border-b border-[#D6E2F4]">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-6">
         <button
           type="button"
@@ -113,7 +113,7 @@ export function Navbar({
           <button
             type="button"
             onClick={currentRole ? goPortal : () => go('login')}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#0F2A2E] hover:bg-[#0F4448] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#0A1F4D] hover:bg-[#0A2F73] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             {currentRole ? (
               <UserCircle2 className="w-4 h-4" aria-hidden="true" />
@@ -129,7 +129,7 @@ export function Navbar({
             type="button"
             aria-label={currentRole ? roleLabel : 'تسجيل الدخول'}
             onClick={currentRole ? goPortal : () => go('login')}
-            className="inline-flex items-center justify-center px-3 h-9 text-xs font-semibold text-white bg-[#0F2A2E] rounded-lg cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center justify-center px-3 h-9 text-xs font-semibold text-white bg-[#0A1F4D] rounded-lg cursor-pointer whitespace-nowrap"
           >
             {currentRole ? roleLabel : 'دخول'}
           </button>
@@ -138,7 +138,7 @@ export function Navbar({
             aria-label={mobileOpen ? 'إغلاق القائمة' : 'فتح القائمة'}
             aria-expanded={mobileOpen}
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="inline-flex items-center justify-center w-10 h-10 rounded-lg text-[#0F2A2E] hover:bg-[#EAE7DF] transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center w-10 h-10 rounded-lg text-[#0A1F4D] hover:bg-[#EAE7DF] transition-colors cursor-pointer"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -146,7 +146,7 @@ export function Navbar({
       </div>
 
       {mobileOpen && (
-        <div className="md:hidden border-t border-[#E0DDD5] bg-[#FAF9F6] px-4 py-3 space-y-1 shadow-lg">
+        <div className="md:hidden border-t border-[#D6E2F4] bg-[#F8FAFF] px-4 py-3 space-y-1 shadow-lg">
           {(
             [
               { id: 'home', label: 'الرئيسية' },
@@ -163,8 +163,8 @@ export function Navbar({
               onClick={() => go(item.id)}
               className={`w-full text-right px-3 py-3 text-base font-medium rounded-lg cursor-pointer ${
                 activeView === item.id
-                  ? 'bg-[#CCFBF1] text-[#0F4C50]'
-                  : 'text-[#0F2A2E] hover:bg-[#EFECE4]'
+                  ? 'bg-[#CCDFFB] text-[#0B3580]'
+                  : 'text-[#0A1F4D] hover:bg-[#EFECE4]'
               }`}
             >
               {item.label}

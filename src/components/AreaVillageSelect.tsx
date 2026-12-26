@@ -20,8 +20,8 @@ export function AreaVillageSelect({
   idPrefix,
   value,
   onChange,
-  selectClassName = 'w-full min-w-0 h-11 px-3 bg-[#FAF9F6] border border-[#D4D0C7] rounded-xl text-sm text-[#0F2A2E] focus:bg-white focus:border-[#0F766E] cursor-pointer box-border',
-  labelClassName = 'block text-xs font-medium text-[#526163] mb-1',
+  selectClassName = 'w-full min-w-0 h-11 px-3 bg-[#F8FAFF] border border-[#D4D0C7] rounded-xl text-sm text-[#0A1F4D] focus:bg-white focus:border-[#0B57C2] cursor-pointer box-border',
+  labelClassName = 'block text-xs font-medium text-[#525963] mb-1',
   showLabels = true,
   layout = 'row',
 }: AreaVillageSelectProps) {

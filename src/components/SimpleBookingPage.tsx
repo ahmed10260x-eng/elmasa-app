@@ -197,7 +197,7 @@ export function SimpleBookingPage({
           <button
             type="button"
             onClick={onBackHome}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-[#526163] hover:text-[#0F2A2E] cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-[#525963] hover:text-[#0A1F4D] cursor-pointer"
           >
             <ArrowRight className="w-4 h-4" aria-hidden="true" />
             <span>العودة للرئيسية</span>
@@ -206,14 +206,14 @@ export function SimpleBookingPage({
           <button
             type="button"
             onClick={onOpenCalculator}
-            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#0F766E] hover:underline cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#0B57C2] hover:underline cursor-pointer"
           >
             <Calculator className="w-4 h-4" aria-hidden="true" />
             <span>حاسبة التكلفة</span>
           </button>
         </div>
 
-        <section className="almasa-glass-card border border-[#E0DDD5] rounded-2xl p-5 sm:p-8 shadow-[0_8px_24px_rgba(15,42,46,0.05)]">
+        <section className="almasa-glass-card border border-[#D6E2F4] rounded-2xl p-5 sm:p-8 shadow-[0_8px_24px_rgba(10, 31, 77,0.05)]">
           {confirmedRequest ? (
             <div className="text-center space-y-5 py-4">
               <CheckCircle2
@@ -223,17 +223,17 @@ export function SimpleBookingPage({
               />
 
               <div className="space-y-1.5">
-                <h1 className="font-display text-2xl font-extrabold text-[#0F2A2E]">
+                <h1 className="font-display text-2xl font-extrabold text-[#0A1F4D]">
                   تم تسجيل طلبك بنجاح
                 </h1>
-                <p className="text-sm text-[#526163]">
+                <p className="text-sm text-[#525963]">
                   الرقم المرجعي لمتابعة الطلب:
                 </p>
               </div>
 
-              <div className="inline-block px-5 py-2.5 bg-[#F4F2EC] border border-[#E0DDD5] rounded-lg">
+              <div className="inline-block px-5 py-2.5 bg-[#F1F6FD] border border-[#D6E2F4] rounded-lg">
                 <span
-                  className="font-display text-xl font-extrabold text-[#0F766E] tabular-nums"
+                  className="font-display text-xl font-extrabold text-[#0B57C2] tabular-nums"
                   dir="ltr"
                 >
                   {confirmedRequest.referenceCode}
@@ -244,7 +244,7 @@ export function SimpleBookingPage({
                 <button
                   type="button"
                   onClick={() => void handleCopyCode()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-[#0F766E] bg-[#F4F2EC] border border-[#D4D0C7] hover:bg-[#EAE7DF] rounded-xl cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-[#0B57C2] bg-[#F1F6FD] border border-[#D4D0C7] hover:bg-[#EAE7DF] rounded-xl cursor-pointer"
                 >
                   {copiedCode ? (
                     <>
@@ -270,7 +270,7 @@ export function SimpleBookingPage({
               </div>
 
               {confirmedRequest.customerUid ? (
-                <p className="text-xs text-[#526163]">
+                <p className="text-xs text-[#525963]">
                   تم ربط الطلب تلقائياً وسيظهر في «طلباتي» على هذا الجهاز مباشرة دون الحاجة
                   لإدخال الرقم المرجعي.
                 </p>
@@ -295,11 +295,11 @@ export function SimpleBookingPage({
                 </a>
               </div>
 
-              <div className="pt-4 border-t border-[#E0DDD5] flex flex-wrap justify-center gap-3">
+              <div className="pt-4 border-t border-[#D6E2F4] flex flex-wrap justify-center gap-3">
                 <button
                   type="button"
                   onClick={handleCopyMessage}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-[#0F2A2E] bg-[#F4F2EC] border border-[#D4D0C7] hover:bg-[#EAE7DF] rounded-lg cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-[#0A1F4D] bg-[#F1F6FD] border border-[#D4D0C7] hover:bg-[#EAE7DF] rounded-lg cursor-pointer"
                 >
                   {copiedMessage ? (
                     <>
@@ -316,21 +316,21 @@ export function SimpleBookingPage({
                 <button
                   type="button"
                   onClick={() => onTrackOrder(confirmedRequest.referenceCode)}
-                  className="px-4 py-2 text-xs font-semibold text-[#0F766E] bg-[#CCFBF1] hover:bg-[#99F6E4] rounded-lg cursor-pointer"
+                  className="px-4 py-2 text-xs font-semibold text-[#0B57C2] bg-[#CCDFFB] hover:bg-[#99BEF6] rounded-lg cursor-pointer"
                 >
                   متابعة حالة الطلب
                 </button>
                 <button
                   type="button"
                   onClick={onOpenRequests}
-                  className="px-4 py-2 text-xs font-medium text-[#0F2A2E] hover:bg-[#F4F2EC] rounded-lg cursor-pointer"
+                  className="px-4 py-2 text-xs font-medium text-[#0A1F4D] hover:bg-[#F1F6FD] rounded-lg cursor-pointer"
                 >
                   عرض طلباتي
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmedRequest(null)}
-                  className="px-4 py-2 text-xs font-medium text-[#526163] hover:text-[#0F2A2E] rounded-lg cursor-pointer"
+                  className="px-4 py-2 text-xs font-medium text-[#525963] hover:text-[#0A1F4D] rounded-lg cursor-pointer"
                 >
                   طلب جديد
                 </button>
@@ -339,10 +339,10 @@ export function SimpleBookingPage({
           ) : (
             <form onSubmit={handleSubmit} noValidate className="space-y-5">
               <div className="text-center space-y-1 pb-1">
-                <h1 className="font-display text-2xl font-extrabold text-[#0F2A2E]">
+                <h1 className="font-display text-2xl font-extrabold text-[#0A1F4D]">
                   طلب خدمة
                 </h1>
-                <p className="text-xs sm:text-sm text-[#526163]">
+                <p className="text-xs sm:text-sm text-[#525963]">
                   {signedInCustomer
                     ? `مسجّل الدخول باسم ${signedInCustomer.name} · بياناتك جاهزة`
                     : 'سجّل طلبك مباشرة بدون حساب وسنتواصل معك فوراً'}
@@ -350,12 +350,12 @@ export function SimpleBookingPage({
               </div>
 
               {attachedEstimate && (
-                <div className="p-3.5 rounded-xl bg-[#F0FDFA] border border-[#99F6E4] flex items-start justify-between gap-3">
+                <div className="p-3.5 rounded-xl bg-[#F0F5FD] border border-[#99BEF6] flex items-start justify-between gap-3">
                   <div className="text-xs sm:text-sm space-y-0.5">
-                    <div className="font-display font-bold text-[#0F766E]">
+                    <div className="font-display font-bold text-[#0B57C2]">
                       التقدير المرفق من الحاسبة
                     </div>
-                    <p className="text-[#0F2A2E] tabular-nums">
+                    <p className="text-[#0A1F4D] tabular-nums">
                       {attachedEstimate.summaryText}
                     </p>
                   </div>
@@ -363,7 +363,7 @@ export function SimpleBookingPage({
                     type="button"
                     onClick={onClearEstimate}
                     aria-label="إزالة التقدير"
-                    className="p-1 text-[#526163] hover:text-[#0F2A2E] cursor-pointer"
+                    className="p-1 text-[#525963] hover:text-[#0A1F4D] cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -371,7 +371,7 @@ export function SimpleBookingPage({
               )}
 
               <div>
-                <span className="block font-display text-sm font-bold text-[#0F2A2E] mb-2">
+                <span className="block font-display text-sm font-bold text-[#0A1F4D] mb-2">
                   اختر الخدمة
                 </span>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -384,8 +384,8 @@ export function SimpleBookingPage({
                         onClick={() => setServiceId(service.id)}
                         className={`px-3 py-2.5 text-right rounded-xl border text-xs sm:text-sm font-semibold transition-colors cursor-pointer leading-snug ${
                           active
-                            ? 'bg-[#0F2A2E] text-white border-[#0F2A2E]'
-                            : 'bg-[#FAF9F6] text-[#0F2A2E] border-[#E0DDD5] hover:border-[#0F766E]'
+                            ? 'bg-[#0A1F4D] text-white border-[#0A1F4D]'
+                            : 'bg-[#F8FAFF] text-[#0A1F4D] border-[#D6E2F4] hover:border-[#0B57C2]'
                         }`}
                       >
                         {service.shortTitle}
@@ -416,7 +416,7 @@ export function SimpleBookingPage({
                 <div>
                   <label
                     htmlFor="booking-name"
-                    className="block text-xs font-medium text-[#526163] mb-1"
+                    className="block text-xs font-medium text-[#525963] mb-1"
                   >
                     الاسم
                   </label>
@@ -426,7 +426,7 @@ export function SimpleBookingPage({
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     placeholder="اكتب اسمك"
-                    className="w-full h-11 px-3.5 bg-[#FAF9F6] border border-[#D4D0C7] rounded-xl text-sm text-[#0F2A2E] focus:bg-white focus:border-[#0F766E]"
+                    className="w-full h-11 px-3.5 bg-[#F8FAFF] border border-[#D4D0C7] rounded-xl text-sm text-[#0A1F4D] focus:bg-white focus:border-[#0B57C2]"
                   />
                   {errors.customerName && (
                     <p className="text-xs text-[#B91C1C] mt-1">{errors.customerName}</p>
@@ -436,7 +436,7 @@ export function SimpleBookingPage({
                 <div>
                   <label
                     htmlFor="booking-phone"
-                    className="block text-xs font-medium text-[#526163] mb-1"
+                    className="block text-xs font-medium text-[#525963] mb-1"
                   >
                     رقم الموبايل / واتساب
                   </label>
@@ -447,7 +447,7 @@ export function SimpleBookingPage({
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="01012345678"
-                    className="w-full h-11 px-3.5 bg-[#FAF9F6] border border-[#D4D0C7] rounded-xl text-sm text-[#0F2A2E] text-right focus:bg-white focus:border-[#0F766E] tabular-nums"
+                    className="w-full h-11 px-3.5 bg-[#F8FAFF] border border-[#D4D0C7] rounded-xl text-sm text-[#0A1F4D] text-right focus:bg-white focus:border-[#0B57C2] tabular-nums"
                   />
                   {errors.phone && (
                     <p className="text-xs text-[#B91C1C] mt-1">{errors.phone}</p>
@@ -460,14 +460,14 @@ export function SimpleBookingPage({
                   idPrefix="booking-area"
                   value={area}
                   onChange={setArea}
-                  labelClassName="block text-xs font-medium text-[#526163] mb-1"
-                  selectClassName="w-full min-w-0 h-11 px-3 bg-[#FAF9F6] border border-[#D4D0C7] rounded-xl text-sm text-[#0F2A2E] focus:bg-white focus:border-[#0F766E] cursor-pointer box-border"
+                  labelClassName="block text-xs font-medium text-[#525963] mb-1"
+                  selectClassName="w-full min-w-0 h-11 px-3 bg-[#F8FAFF] border border-[#D4D0C7] rounded-xl text-sm text-[#0A1F4D] focus:bg-white focus:border-[#0B57C2] cursor-pointer box-border"
                 />
 
                 <div>
                   <label
                     htmlFor="booking-address"
-                    className="block text-xs font-medium text-[#526163] mb-1"
+                    className="block text-xs font-medium text-[#525963] mb-1"
                   >
                     العنوان بالتفصيل (الشارع / المعلم المميز)
                   </label>
@@ -477,7 +477,7 @@ export function SimpleBookingPage({
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
                     placeholder="اسم الشارع أو الحي أو أقرب علامة مميزة"
-                    className="w-full h-11 px-3.5 bg-[#FAF9F6] border border-[#D4D0C7] rounded-xl text-sm text-[#0F2A2E] focus:bg-white focus:border-[#0F766E]"
+                    className="w-full h-11 px-3.5 bg-[#F8FAFF] border border-[#D4D0C7] rounded-xl text-sm text-[#0A1F4D] focus:bg-white focus:border-[#0B57C2]"
                   />
                   {errors.address && (
                     <p className="text-xs text-[#B91C1C] mt-1">{errors.address}</p>
@@ -490,7 +490,7 @@ export function SimpleBookingPage({
                   <div>
                     <label
                       htmlFor="booking-date"
-                      className="block text-xs font-medium text-[#526163] mb-1"
+                      className="block text-xs font-medium text-[#525963] mb-1"
                     >
                       موعد المعاينة
                     </label>
@@ -500,8 +500,8 @@ export function SimpleBookingPage({
                         onClick={() => setPreferredDate(todayIso)}
                         className={`h-11 px-3 text-xs font-medium rounded-xl border cursor-pointer whitespace-nowrap ${
                           preferredDate === todayIso
-                            ? 'bg-[#0F766E] text-white border-[#0F766E]'
-                            : 'bg-[#FAF9F6] text-[#0F2A2E] border-[#D4D0C7]'
+                            ? 'bg-[#0B57C2] text-white border-[#0B57C2]'
+                            : 'bg-[#F8FAFF] text-[#0A1F4D] border-[#D4D0C7]'
                         }`}
                       >
                         اليوم
@@ -511,8 +511,8 @@ export function SimpleBookingPage({
                         onClick={() => setPreferredDate(tomorrowIso)}
                         className={`h-11 px-3 text-xs font-medium rounded-xl border cursor-pointer whitespace-nowrap ${
                           preferredDate === tomorrowIso
-                            ? 'bg-[#0F766E] text-white border-[#0F766E]'
-                            : 'bg-[#FAF9F6] text-[#0F2A2E] border-[#D4D0C7]'
+                            ? 'bg-[#0B57C2] text-white border-[#0B57C2]'
+                            : 'bg-[#F8FAFF] text-[#0A1F4D] border-[#D4D0C7]'
                         }`}
                       >
                         غداً
@@ -523,7 +523,7 @@ export function SimpleBookingPage({
                         min={todayIso}
                         value={preferredDate}
                         onChange={(e) => setPreferredDate(e.target.value)}
-                        className="flex-1 min-w-0 h-11 px-2 bg-[#FAF9F6] border border-[#D4D0C7] rounded-xl text-xs text-[#0F2A2E] tabular-nums"
+                        className="flex-1 min-w-0 h-11 px-2 bg-[#F8FAFF] border border-[#D4D0C7] rounded-xl text-xs text-[#0A1F4D] tabular-nums"
                       />
                     </div>
                   </div>
@@ -531,7 +531,7 @@ export function SimpleBookingPage({
                   <div>
                     <label
                       htmlFor="booking-slot"
-                      className="block text-xs font-medium text-[#526163] mb-1"
+                      className="block text-xs font-medium text-[#525963] mb-1"
                     >
                       الفترة المناسبة
                     </label>
@@ -539,7 +539,7 @@ export function SimpleBookingPage({
                       id="booking-slot"
                       value={preferredSlot}
                       onChange={(e) => setPreferredSlot(e.target.value)}
-                      className="w-full h-11 px-3 bg-[#FAF9F6] border border-[#D4D0C7] rounded-xl text-sm text-[#0F2A2E] cursor-pointer"
+                      className="w-full h-11 px-3 bg-[#F8FAFF] border border-[#D4D0C7] rounded-xl text-sm text-[#0A1F4D] cursor-pointer"
                     >
                       {TIME_SLOTS.map((slot) => (
                         <option key={slot} value={slot}>
@@ -554,7 +554,7 @@ export function SimpleBookingPage({
               <div>
                 <label
                   htmlFor="booking-notes"
-                  className="block text-xs font-medium text-[#526163] mb-1"
+                  className="block text-xs font-medium text-[#525963] mb-1"
                 >
                   ملاحظات (اختياري)
                 </label>
@@ -565,7 +565,7 @@ export function SimpleBookingPage({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="أي تفاصيل إضافية..."
-                  className="w-full p-3 bg-[#FAF9F6] border border-[#D4D0C7] rounded-xl text-sm text-[#0F2A2E] focus:bg-white focus:border-[#0F766E] resize-y"
+                  className="w-full p-3 bg-[#F8FAFF] border border-[#D4D0C7] rounded-xl text-sm text-[#0A1F4D] focus:bg-white focus:border-[#0B57C2] resize-y"
                 />
               </div>
 
@@ -592,7 +592,7 @@ export function SimpleBookingPage({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full h-12 inline-flex items-center justify-center gap-2 px-6 text-sm sm:text-base font-bold text-white bg-[#0F766E] hover:bg-[#0D5F59] disabled:opacity-60 rounded-xl transition-colors cursor-pointer"
+                className="w-full h-12 inline-flex items-center justify-center gap-2 px-6 text-sm sm:text-base font-bold text-white bg-[#0B57C2] hover:bg-[#08459C] disabled:opacity-60 rounded-xl transition-colors cursor-pointer"
               >
                 {isSubmitting && (
                   <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />

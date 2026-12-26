@@ -13,7 +13,9 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [
-          'icon.svg',
+          'logo.png',
+          'privacy.html',
+          'delete-account.html',
           'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
@@ -27,8 +29,8 @@ export default defineConfig(() => {
             'سباكة هندسية وكشف تسريبات بالكاميرا الحرارية بدون تكسير وتأسيس وتشطيب الحمامات والمطابخ والسخانات وفلاتر المياه في الغربية والدقهلية.',
           lang: 'ar',
           dir: 'rtl',
-          theme_color: '#0F766E',
-          background_color: '#F4F2EC',
+          theme_color: '#0B57C2',
+          background_color: '#F1F6FD',
           display: 'standalone',
           start_url: '/',
           scope: '/',
@@ -55,7 +57,7 @@ export default defineConfig(() => {
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [/^\/api\//, /\.html$/, /^\/\.well-known\//],
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,jpg}'],
           runtimeCaching: [
             {

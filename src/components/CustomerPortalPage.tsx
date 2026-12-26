@@ -97,7 +97,7 @@ export function CustomerPortalPage({
   const statusClass = (status: RequestStatus) => {
     if (status === 'completed') return 'text-[#047857]';
     if (status === 'assigned') return 'text-[#0284C7]';
-    if (status === 'confirmed') return 'text-[#0E7490]';
+    if (status === 'confirmed') return 'text-[#0E4290]';
     if (status === 'cancelled') return 'text-[#B91C1C]';
     return 'text-[#B45309]';
   };
@@ -132,7 +132,7 @@ export function CustomerPortalPage({
   return (
     <main className="flex-1 py-8 sm:py-10 px-4 sm:px-6">
       <div className="max-w-4xl mx-auto space-y-6">
-        <div className="almasa-glass-card border border-[#D8E4EE] rounded-2xl p-5 sm:p-8 shadow-[0_6px_24px_rgba(7,26,47,0.05)]">
+        <div className="almasa-glass-card border border-[#D8E4EE] rounded-2xl p-5 sm:p-8 shadow-[0_6px_24px_rgba(7, 26, 47,0.05)]">
           {!authReady || loading ? (
             <div className="flex items-center justify-center py-16 gap-2 text-sm text-[#4B5D70]">
               <Loader2 className="w-5 h-5 animate-spin text-[#0284C7]" />
@@ -201,7 +201,7 @@ export function CustomerPortalPage({
                   <button
                     type="button"
                     onClick={() => setShowChangePassword(true)}
-                    className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#0F766E] border border-[#0F766E]/25 hover:bg-[#0F766E]/8 rounded-lg cursor-pointer"
+                    className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#0B57C2] border border-[#0B57C2]/25 hover:bg-[#0B57C2]/8 rounded-lg cursor-pointer"
                   >
                     <KeyRound className="w-3.5 h-3.5" />
                     <span>تغيير كلمة المرور</span>
@@ -239,7 +239,7 @@ export function CustomerPortalPage({
                   onClick={() => onTrackOrder('')}
                   className="flex items-center justify-center gap-2 py-3.5 px-4 text-sm font-semibold text-[#071A2F] bg-white hover:bg-[#F4F8FC] border border-[#CBD5E1] rounded-xl cursor-pointer"
                 >
-                  <Search className="w-4 h-4 text-[#0E7490]" />
+                  <Search className="w-4 h-4 text-[#0E4290]" />
                   <span>متابعة برقم الطلب</span>
                 </button>
               </div>

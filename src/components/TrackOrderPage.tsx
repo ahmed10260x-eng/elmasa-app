@@ -334,12 +334,12 @@ export function TrackOrderPage({
       <div className="max-w-2xl mx-auto space-y-6">
         <div className="text-center space-y-2">
           <h1
-            className="font-extrabold text-[#0F2A2E]"
+            className="font-extrabold text-[#0A1F4D]"
             style={{ fontSize: 'clamp(1.6rem, 3vw, 2.2rem)', textWrap: 'balance' }}
           >
             متابعة الطلب، العروض، والتقييم
           </h1>
-          <p className="text-sm text-[#5B6B6D] leading-relaxed">
+          <p className="text-sm text-[#5B626D] leading-relaxed">
             أدخل رقم طلب الخدمة (MS) لمراجعة عروض الفنيين وتقييم الفني، أو رقم طلب المعرض (ST)
             لمتابعة التوصيل وتقييم التاجر.
           </p>
@@ -347,11 +347,11 @@ export function TrackOrderPage({
 
         <form
           onSubmit={(e) => void handleSearch(e)}
-          className="bg-white border border-[#E5E0D5] rounded-2xl p-5 sm:p-6 space-y-3.5 shadow-xs"
+          className="bg-white border border-[#D9E4F5] rounded-2xl p-5 sm:p-6 space-y-3.5 shadow-xs"
         >
           <label
             htmlFor="track-code"
-            className="block text-sm font-bold text-[#0F2A2E]"
+            className="block text-sm font-bold text-[#0A1F4D]"
           >
             رقم الطلب المرجعي
           </label>
@@ -363,12 +363,12 @@ export function TrackOrderPage({
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder="MS-2026-123456  أو  ST-2026-123456"
-              className="flex-1 h-12 px-4 bg-[#FAF9F6] border border-[#E5E0D5] rounded-xl text-sm text-[#0F2A2E] text-center sm:text-right placeholder:text-[#9AA6A8] focus:bg-white focus:border-[#0F766E] tabular-nums"
+              className="flex-1 h-12 px-4 bg-[#F8FAFF] border border-[#D9E4F5] rounded-xl text-sm text-[#0A1F4D] text-center sm:text-right placeholder:text-[#9AA6A8] focus:bg-white focus:border-[#0B57C2] tabular-nums"
             />
             <button
               type="submit"
               disabled={loading}
-              className="h-12 px-6 inline-flex items-center justify-center gap-2 text-sm font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-xl cursor-pointer disabled:opacity-60 whitespace-nowrap"
+              className="h-12 px-6 inline-flex items-center justify-center gap-2 text-sm font-bold text-white bg-[#0B57C2] hover:bg-[#0D2F62] rounded-xl cursor-pointer disabled:opacity-60 whitespace-nowrap"
             >
               {loading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -386,11 +386,11 @@ export function TrackOrderPage({
         </form>
 
         {notFound && (
-          <div className="bg-white border border-[#E5E0D5] rounded-2xl p-6 text-center space-y-3">
-            <p className="font-bold text-[#0F2A2E]">
+          <div className="bg-white border border-[#D9E4F5] rounded-2xl p-6 text-center space-y-3">
+            <p className="font-bold text-[#0A1F4D]">
               لم يتم العثور على طلب بهذا الرقم
             </p>
-            <p className="text-xs sm:text-sm text-[#5B6B6D]">
+            <p className="text-xs sm:text-sm text-[#5B626D]">
               تأكد من كتابة الرقم المرجعي الصحيح أو تواصل معنا مباشرة عبر واتساب.
             </p>
             <a
@@ -407,22 +407,22 @@ export function TrackOrderPage({
 
         {/* SERVICE ORDER RESULT (MS-) */}
         {tracking && (
-          <section className="bg-white border border-[#E5E0D5] rounded-2xl p-6 sm:p-8 space-y-6 shadow-xs">
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5E0D5] pb-4">
+          <section className="bg-white border border-[#D9E4F5] rounded-2xl p-6 sm:p-8 space-y-6 shadow-xs">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#D9E4F5] pb-4">
               <div>
-                <div className="text-xs text-[#5B6B6D] tabular-nums" dir="ltr">
+                <div className="text-xs text-[#5B626D] tabular-nums" dir="ltr">
                   {tracking.referenceCode}
                 </div>
-                <h2 className="text-xl font-extrabold text-[#0F2A2E] mt-1">
+                <h2 className="text-xl font-extrabold text-[#0A1F4D] mt-1">
                   {tracking.serviceTitle}
                 </h2>
-                <p className="text-xs sm:text-sm text-[#5B6B6D] mt-1">
+                <p className="text-xs sm:text-sm text-[#5B626D] mt-1">
                   {tracking.area} ·{' '}
                   <span className="tabular-nums">{tracking.preferredDate}</span> ·{' '}
                   {tracking.preferredSlot}
                 </p>
               </div>
-              <div className="text-sm font-bold text-[#0F766E]">
+              <div className="text-sm font-bold text-[#0B57C2]">
                 {STATUS_LABELS[tracking.status]}
               </div>
             </div>
@@ -440,8 +440,8 @@ export function TrackOrderPage({
                       key={step.id}
                       className={`p-3 rounded-xl border text-center space-y-1.5 ${
                         done
-                          ? 'bg-[#0F766E]/8 border-[#0F766E]/25 text-[#0F2A2E]'
-                          : 'bg-[#FAF9F6] border-[#E5E0D5] text-[#9AA6A8]'
+                          ? 'bg-[#0B57C2]/8 border-[#0B57C2]/25 text-[#0A1F4D]'
+                          : 'bg-[#F8FAFF] border-[#D9E4F5] text-[#9AA6A8]'
                       }`}
                     >
                       <div className="text-xs font-bold tabular-nums">0{idx + 1}</div>
@@ -456,7 +456,7 @@ export function TrackOrderPage({
             {ownedOrder &&
               canCustomerCancelOrder(tracking) &&
               canCustomerCancelOrder(ownedOrder) && (
-                <div className="pt-2 border-t border-[#E5E0D5] space-y-3">
+                <div className="pt-2 border-t border-[#D9E4F5] space-y-3">
                   {cancelError && (
                     <p
                       role="alert"
@@ -502,7 +502,7 @@ export function TrackOrderPage({
                     </div>
                   ) : (
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs text-[#5B6B6D]">
+                      <span className="text-xs text-[#5B626D]">
                         يمكنك إلغاء طلبك قبل بدء التنفيذ.
                       </span>
                       <button
@@ -535,18 +535,18 @@ export function TrackOrderPage({
 
             {/* Incoming Technician Price Offers (Negotiation) */}
             {tracking.status === 'pending' && (
-              <div className="space-y-3 pt-2 border-t border-[#E5E0D5]">
+              <div className="space-y-3 pt-2 border-t border-[#D9E4F5]">
                 <div>
-                  <h3 className="text-base font-extrabold text-[#0F2A2E]">
+                  <h3 className="text-base font-extrabold text-[#0A1F4D]">
                     عروض أسعار الفنيين ({bids.length})
                   </h3>
-                  <p className="text-xs text-[#5B6B6D]">
+                  <p className="text-xs text-[#5B626D]">
                     قارن بين الأسعار وتقييمات الفنيين، ثم اختر العرض المناسب أو تفاوض عبر واتساب.
                   </p>
                 </div>
 
                 {bids.length === 0 ? (
-                  <div className="p-5 rounded-xl bg-[#FAF9F6] border border-dashed border-[#E5E0D5] text-center text-xs sm:text-sm text-[#5B6B6D]">
+                  <div className="p-5 rounded-xl bg-[#F8FAFF] border border-dashed border-[#D9E4F5] text-center text-xs sm:text-sm text-[#5B626D]">
                     طلبك ظاهر الآن للفنيين المعتمدين، وستظهر عروض الأسعار هنا فور تقديمها.
                   </div>
                 ) : (
@@ -554,11 +554,11 @@ export function TrackOrderPage({
                     {bids.map((bid) => (
                       <div
                         key={bid.id}
-                        className="p-4 rounded-xl bg-[#FAF9F6] border border-[#E5E0D5] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        className="p-4 rounded-xl bg-[#F8FAFF] border border-[#D9E4F5] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       >
                         <div className="space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-extrabold text-[#0F2A2E]">
+                            <span className="text-sm font-extrabold text-[#0A1F4D]">
                               {bid.technicianName}
                             </span>
                             <span className="inline-flex items-center gap-1 text-xs font-bold text-[#B45309]">
@@ -570,16 +570,16 @@ export function TrackOrderPage({
                               </span>
                             </span>
                           </div>
-                          <p className="text-xs text-[#5B6B6D]">{bid.specialty}</p>
+                          <p className="text-xs text-[#5B626D]">{bid.specialty}</p>
                           {bid.message && (
-                            <p className="text-xs text-[#0F2A2E] bg-white border border-[#E5E0D5] rounded-lg px-2.5 py-1.5 mt-1">
+                            <p className="text-xs text-[#0A1F4D] bg-white border border-[#D9E4F5] rounded-lg px-2.5 py-1.5 mt-1">
                               {bid.message}
                             </p>
                           )}
                         </div>
 
                         <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
-                          <div className="text-lg font-extrabold text-[#0F766E] tabular-nums">
+                          <div className="text-lg font-extrabold text-[#0B57C2] tabular-nums">
                             {bid.proposedPrice.toLocaleString('ar-EG')} ج.م
                           </div>
                           <div className="flex items-center gap-1.5">
@@ -587,7 +587,7 @@ export function TrackOrderPage({
                               type="button"
                               disabled={acceptingBidId === bid.id}
                               onClick={() => void handleAcceptBid(bid)}
-                              className="h-9 px-3.5 text-xs font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-lg cursor-pointer disabled:opacity-60 inline-flex items-center gap-1"
+                              className="h-9 px-3.5 text-xs font-bold text-white bg-[#0B57C2] hover:bg-[#0D2F62] rounded-lg cursor-pointer disabled:opacity-60 inline-flex items-center gap-1"
                             >
                               <UserCheck className="w-3.5 h-3.5" />
                               {acceptingBidId === bid.id ? 'جاري القبول...' : 'قبول العرض'}
@@ -598,7 +598,7 @@ export function TrackOrderPage({
                               )}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="h-9 px-2.5 text-xs font-bold text-[#15803D] bg-white border border-[#E5E0D5] rounded-lg inline-flex items-center gap-1"
+                              className="h-9 px-2.5 text-xs font-bold text-[#15803D] bg-white border border-[#D9E4F5] rounded-lg inline-flex items-center gap-1"
                             >
                               <MessageCircle className="w-3.5 h-3.5" />
                               تفاوض
@@ -613,14 +613,14 @@ export function TrackOrderPage({
             )}
 
             {tracking.assignedTechnicianName && (
-              <div className="p-4 rounded-xl bg-[#FAF9F6] border border-[#E5E0D5] space-y-2.5 text-sm">
+              <div className="p-4 rounded-xl bg-[#F8FAFF] border border-[#D9E4F5] space-y-2.5 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span className="text-[#5B6B6D]">الفني المكلّف: </span>
-                    <strong className="text-[#0F2A2E]">{tracking.assignedTechnicianName}</strong>
+                    <span className="text-[#5B626D]">الفني المكلّف: </span>
+                    <strong className="text-[#0A1F4D]">{tracking.assignedTechnicianName}</strong>
                   </div>
                   {typeof tracking.agreedPrice === 'number' && tracking.agreedPrice > 0 && (
-                    <div className="font-extrabold text-[#0F766E] tabular-nums">
+                    <div className="font-extrabold text-[#0B57C2] tabular-nums">
                       السعر المتفق عليه: {tracking.agreedPrice.toLocaleString('ar-EG')} ج.م
                     </div>
                   )}
@@ -635,8 +635,8 @@ export function TrackOrderPage({
                 ) : (
                   tracking.status === 'assigned' &&
                   tracking.acceptedBidId && (
-                    <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[#0F766E]/8 border border-[#0F766E]/20 text-xs sm:text-sm font-semibold text-[#0F2A2E]">
-                      <CheckCircle2 className="w-4 h-4 shrink-0 text-[#0F766E]" aria-hidden="true" />
+                    <div className="flex items-center gap-2 p-2.5 rounded-lg bg-[#0B57C2]/8 border border-[#0B57C2]/20 text-xs sm:text-sm font-semibold text-[#0A1F4D]">
+                      <CheckCircle2 className="w-4 h-4 shrink-0 text-[#0B57C2]" aria-hidden="true" />
                       <span>
                         تم إرسال طلبك مباشرة إلى الفني {tracking.assignedTechnicianName} وإلى الإدارة للتواصل معك وتأكيد الموعد.
                       </span>
@@ -659,10 +659,10 @@ export function TrackOrderPage({
                   ) : (
                     <form onSubmit={(e) => void handleRateTechnician(e)} className="space-y-4">
                       <div>
-                        <h3 className="text-base font-bold text-[#0F2A2E]">
+                        <h3 className="text-base font-bold text-[#0A1F4D]">
                           قيّم أداء الفني ({tracking.assignedTechnicianName})
                         </h3>
-                        <p className="text-xs text-[#5B6B6D] mt-0.5">
+                        <p className="text-xs text-[#5B626D] mt-0.5">
                           تقييمك يساعدنا في الحفاظ على جودة الخدمة وحقوق العملاء.
                         </p>
                       </div>
@@ -685,7 +685,7 @@ export function TrackOrderPage({
                             />
                           </button>
                         ))}
-                        <span className="text-sm font-bold text-[#0F2A2E] tabular-nums mr-2">
+                        <span className="text-sm font-bold text-[#0A1F4D] tabular-nums mr-2">
                           {score} / 5
                         </span>
                       </div>
@@ -696,7 +696,7 @@ export function TrackOrderPage({
                         value={comment}
                         onChange={(e) => setComment(e.target.value)}
                         placeholder="اكتب رأيك في الخدمة والالتزام بالموعد (اختياري)"
-                        className="w-full p-3 bg-[#FAF9F6] border border-[#E5E0D5] rounded-xl text-sm text-[#0F2A2E] focus:bg-white focus:border-[#0F766E]"
+                        className="w-full p-3 bg-[#F8FAFF] border border-[#D9E4F5] rounded-xl text-sm text-[#0A1F4D] focus:bg-white focus:border-[#0B57C2]"
                       />
 
                       {ratingError && (
@@ -708,7 +708,7 @@ export function TrackOrderPage({
                       <button
                         type="submit"
                         disabled={ratingBusy}
-                        className="px-6 py-2.5 text-sm font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-xl cursor-pointer disabled:opacity-60"
+                        className="px-6 py-2.5 text-sm font-bold text-white bg-[#0B57C2] hover:bg-[#0D2F62] rounded-xl cursor-pointer disabled:opacity-60"
                       >
                         {ratingBusy ? 'جاري الإرسال...' : 'إرسال التقييم'}
                       </button>
@@ -721,27 +721,27 @@ export function TrackOrderPage({
 
         {/* STORE ORDER RESULT (ST-) */}
         {storeTracking && (
-          <section className="bg-white border border-[#E5E0D5] rounded-2xl p-6 sm:p-8 space-y-6 shadow-xs">
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5E0D5] pb-4">
+          <section className="bg-white border border-[#D9E4F5] rounded-2xl p-6 sm:p-8 space-y-6 shadow-xs">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#D9E4F5] pb-4">
               <div>
-                <div className="text-xs text-[#5B6B6D] tabular-nums" dir="ltr">
+                <div className="text-xs text-[#5B626D] tabular-nums" dir="ltr">
                   {storeTracking.referenceCode}
                 </div>
-                <h2 className="text-xl font-extrabold text-[#0F2A2E] mt-1">
+                <h2 className="text-xl font-extrabold text-[#0A1F4D] mt-1">
                   {storeTracking.productTitle}
                 </h2>
-                <p className="text-xs sm:text-sm text-[#5B6B6D] mt-1 inline-flex flex-wrap items-center gap-1.5">
-                  <Store className="w-3.5 h-3.5 text-[#0F766E]" />
+                <p className="text-xs sm:text-sm text-[#5B626D] mt-1 inline-flex flex-wrap items-center gap-1.5">
+                  <Store className="w-3.5 h-3.5 text-[#0B57C2]" />
                   <span>{storeTracking.shopName}</span>
                   <span>·</span>
                   <span className="tabular-nums">الكمية: {storeTracking.quantity}</span>
                   <span>·</span>
-                  <strong className="text-[#0F2A2E] tabular-nums">
+                  <strong className="text-[#0A1F4D] tabular-nums">
                     الإجمالي: {storeTracking.totalAmount.toLocaleString('ar-EG')} ج.م
                   </strong>
                 </p>
               </div>
-              <div className="text-sm font-bold text-[#0F766E]">
+              <div className="text-sm font-bold text-[#0B57C2]">
                 {STORE_ORDER_STATUS_LABELS[storeTracking.status]}
               </div>
             </div>
@@ -759,8 +759,8 @@ export function TrackOrderPage({
                       key={step.id}
                       className={`p-3 rounded-xl border text-center space-y-1.5 ${
                         done
-                          ? 'bg-[#0F766E]/8 border-[#0F766E]/25 text-[#0F2A2E]'
-                          : 'bg-[#FAF9F6] border-[#E5E0D5] text-[#9AA6A8]'
+                          ? 'bg-[#0B57C2]/8 border-[#0B57C2]/25 text-[#0A1F4D]'
+                          : 'bg-[#F8FAFF] border-[#D9E4F5] text-[#9AA6A8]'
                       }`}
                     >
                       <div className="text-xs font-bold tabular-nums">0{idx + 1}</div>
@@ -777,7 +777,7 @@ export function TrackOrderPage({
               <button
                 type="button"
                 onClick={() => setShowInvoice(true)}
-                className="w-full h-11 rounded-xl bg-[#0F766E] text-white text-sm font-bold cursor-pointer"
+                className="w-full h-11 rounded-xl bg-[#0B57C2] text-white text-sm font-bold cursor-pointer"
               >
                 عرض الفاتورة وطباعتها
               </button>
@@ -818,7 +818,7 @@ export function TrackOrderPage({
 
             {(storeTracking.status === 'confirmed' ||
               storeTracking.status === 'delivered') && (
-              <div className="pt-4 border-t border-[#E5E0D5]">
+              <div className="pt-4 border-t border-[#D9E4F5]">
                 {storeTracking.ratingSubmitted || ratingDone ? (
                   <div className="flex items-center gap-2.5 text-sm font-semibold text-[#15803D]">
                     <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
@@ -827,10 +827,10 @@ export function TrackOrderPage({
                 ) : (
                   <form onSubmit={(e) => void handleRateMerchant(e)} className="space-y-4">
                     <div>
-                      <h3 className="text-base font-bold text-[#0F2A2E]">
+                      <h3 className="text-base font-bold text-[#0A1F4D]">
                         قيّم المعرض / التاجر ({storeTracking.shopName})
                       </h3>
-                      <p className="text-xs text-[#5B6B6D] mt-0.5">
+                      <p className="text-xs text-[#5B626D] mt-0.5">
                         تقييمك يساعد باقي العملاء في اختيار المعارض الموثوقة وجودة الخامات.
                       </p>
                     </div>
@@ -853,7 +853,7 @@ export function TrackOrderPage({
                           />
                         </button>
                       ))}
-                      <span className="text-sm font-bold text-[#0F2A2E] tabular-nums mr-2">
+                      <span className="text-sm font-bold text-[#0A1F4D] tabular-nums mr-2">
                         {score} / 5
                       </span>
                     </div>
@@ -863,7 +863,7 @@ export function TrackOrderPage({
                       value={reviewerName}
                       onChange={(e) => setReviewerName(e.target.value)}
                       placeholder="اسمك الأول (اختياري)"
-                      className="w-full h-11 px-3 bg-[#FAF9F6] border border-[#E5E0D5] rounded-xl text-sm text-[#0F2A2E] focus:bg-white focus:border-[#0F766E]"
+                      className="w-full h-11 px-3 bg-[#F8FAFF] border border-[#D9E4F5] rounded-xl text-sm text-[#0A1F4D] focus:bg-white focus:border-[#0B57C2]"
                     />
 
                     <textarea
@@ -872,7 +872,7 @@ export function TrackOrderPage({
                       value={comment}
                       onChange={(e) => setComment(e.target.value)}
                       placeholder="اكتب رأيك في جودة الأصناف والأسعار وسرعة التوصيل (اختياري)"
-                      className="w-full p-3 bg-[#FAF9F6] border border-[#E5E0D5] rounded-xl text-sm text-[#0F2A2E] focus:bg-white focus:border-[#0F766E]"
+                      className="w-full p-3 bg-[#F8FAFF] border border-[#D9E4F5] rounded-xl text-sm text-[#0A1F4D] focus:bg-white focus:border-[#0B57C2]"
                     />
 
                     {ratingError && (
@@ -884,7 +884,7 @@ export function TrackOrderPage({
                     <button
                       type="submit"
                       disabled={ratingBusy}
-                      className="px-6 py-2.5 text-sm font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-xl cursor-pointer disabled:opacity-60"
+                      className="px-6 py-2.5 text-sm font-bold text-white bg-[#0B57C2] hover:bg-[#0D2F62] rounded-xl cursor-pointer disabled:opacity-60"
                     >
                       {ratingBusy ? 'جاري الإرسال...' : 'إرسال تقييم المعرض'}
                     </button>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CheckCircle2,
   FileText,
@@ -50,8 +51,10 @@ export function PrintablePartnerInvoiceModal({
     if (!invoice) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    document.body.classList.add('almasa-printing-invoice');
     return () => {
       document.body.style.overflow = prevOverflow;
+      document.body.classList.remove('almasa-printing-invoice');
     };
   }, [invoice]);
 
@@ -63,7 +66,7 @@ export function PrintablePartnerInvoiceModal({
   });
 
   const handlePrint = async () => {
-    if (isCustomerView) {
+    if (isCustomerView || invoice.id.startsWith('order_')) {
       window.print();
       return;
     }
@@ -81,24 +84,24 @@ export function PrintablePartnerInvoiceModal({
     }, 80);
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 bg-[#0F2A2E]/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-hidden"
+      className="almasa-print-portal fixed inset-0 z-50 bg-[#0A1F4D]/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label={`فاتورة ${invoice.invoiceCode}`}
       onClick={onClose}
     >
       <div
-        className="bg-white border border-[#E5E0D5] rounded-2xl w-full max-w-2xl max-h-[92dvh] flex flex-col shadow-xl overflow-hidden"
+        className="almasa-print-portal-card bg-white border border-[#D9E4F5] rounded-2xl w-full max-w-2xl max-h-[92dvh] flex flex-col shadow-xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal toolbar (hidden on print) */}
-        <div className="no-print flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-[#E5E0D5] bg-[#FAF9F6]">
-          <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-[#0F2A2E]">
-            <FileText className="w-4 h-4 text-[#0F766E]" />
+        <div className="no-print flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-[#D9E4F5] bg-[#F8FAFF]">
+          <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-[#0A1F4D]">
+            <FileText className="w-4 h-4 text-[#0B57C2]" />
             <span>معاينة الفاتورة</span>
-            <span dir="ltr" className="text-[#0F766E] tabular-nums">
+            <span dir="ltr" className="text-[#0B57C2] tabular-nums">
               {invoice.invoiceCode}
             </span>
           </div>
@@ -107,7 +110,7 @@ export function PrintablePartnerInvoiceModal({
               type="button"
               disabled={printing}
               onClick={() => void handlePrint()}
-              className="h-9 px-3.5 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              className="h-9 px-3.5 rounded-lg bg-[#0B57C2] hover:bg-[#0D2F62] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
             >
               {printing ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -131,7 +134,7 @@ export function PrintablePartnerInvoiceModal({
               type="button"
               onClick={onClose}
               aria-label="إغلاق"
-              className="w-9 h-9 rounded-lg hover:bg-[#E5E0D5] flex items-center justify-center text-[#5B6B6D] cursor-pointer"
+              className="w-9 h-9 rounded-lg hover:bg-[#D9E4F5] flex items-center justify-center text-[#5B626D] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -141,55 +144,58 @@ export function PrintablePartnerInvoiceModal({
         {/* Printable Invoice Area (STRICTLY ZERO commission mention!) */}
         <div
           id="printable-invoice"
-          className="flex-1 overflow-y-auto p-5 sm:p-8 space-y-6 text-[#0F2A2E] bg-white"
+          className="flex-1 overflow-y-auto p-5 sm:p-8 space-y-6 text-[#0A1F4D] bg-white"
         >
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-[#0F2A2E]/15 pb-4">
-            <div className="space-y-1">
-              <div className="text-lg sm:text-2xl font-display font-extrabold text-[#0F2A2E]">
+          <div className="print-keep-together flex flex-wrap print:flex-nowrap items-start justify-between gap-4 border-b-2 border-[#0A1F4D]/15 pb-4">
+            <div className="flex items-center gap-3">
+              <img src="/logo.png" alt="شعار الماسة" width={80} height={80} className="shrink-0" />
+              <div className="space-y-1">
+              <div className="text-lg sm:text-2xl font-display font-extrabold text-[#0A1F4D]">
                 {invoice.shopName}
               </div>
-              <p className="text-xs text-[#5B6B6D]">
+              <p className="text-xs text-[#5B626D]">
                 أحد المعارض المعتمدة لدى شركة الماسة للخدمات الفنية
               </p>
               {invoice.shopPhone && (
-                <p className="text-xs text-[#5B6B6D] tabular-nums" dir="ltr">
+                <p className="text-xs text-[#5B626D] tabular-nums" dir="ltr">
                   {invoice.shopPhone}
                 </p>
               )}
+              </div>
             </div>
             <div className="text-left sm:text-right space-y-1">
-              <div className="text-sm font-extrabold text-[#0F766E]">فاتورة بيع للعميل</div>
-              <div dir="ltr" className="text-sm font-bold tabular-nums text-[#0F2A2E]">
+              <div className="text-sm font-extrabold text-[#0B57C2]">فاتورة بيع للعميل</div>
+              <div dir="ltr" className="text-sm font-bold tabular-nums text-[#0A1F4D]">
                 {invoice.invoiceCode}
               </div>
-              <div className="text-[11px] text-[#5B6B6D]">{dateLabel}</div>
+              <div className="text-[11px] text-[#5B626D]">{dateLabel}</div>
             </div>
           </div>
 
           {!isCustomerView && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-[#FAF9F6] border border-[#E5E0D5] rounded-xl p-3.5 text-xs">
+          <div className="print-keep-together grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-3 bg-[#F8FAFF] border border-[#D9E4F5] rounded-xl p-3.5 text-xs">
             <div>
-              <span className="text-[#5B6B6D] block mb-0.5">اسم العميل</span>
-              <strong className="text-sm text-[#0F2A2E]">{invoice.customerName}</strong>
+              <span className="text-[#5B626D] block mb-0.5">اسم العميل</span>
+              <strong className="text-sm text-[#0A1F4D]">{invoice.customerName}</strong>
             </div>
             <div>
-              <span className="text-[#5B6B6D] block mb-0.5">رقم الهاتف</span>
-              <strong dir="ltr" className="text-sm text-[#0F2A2E] tabular-nums">
+              <span className="text-[#5B626D] block mb-0.5">رقم الهاتف</span>
+              <strong dir="ltr" className="text-sm text-[#0A1F4D] tabular-nums">
                 {invoice.customerPhone || '—'}
               </strong>
             </div>
             <div>
-              <span className="text-[#5B6B6D] block mb-0.5">طريقة الدفع</span>
-              <strong className="text-sm text-[#0F2A2E]">
+              <span className="text-[#5B626D] block mb-0.5">طريقة الدفع</span>
+              <strong className="text-sm text-[#0A1F4D]">
                 {STORE_PAYMENT_METHOD_LABELS[invoice.paymentMethod]}
               </strong>
             </div>
           </div>
           )}
 
-          <div className="border border-[#E5E0D5] rounded-xl overflow-hidden">
+          <div className="print-table-wrap border border-[#D9E4F5] rounded-xl overflow-hidden">
             <table className="w-full text-xs sm:text-sm text-right border-collapse">
-              <thead className="bg-[#F4F2EC] text-[#0F2A2E]">
+              <thead className="bg-[#F1F6FD] text-[#0A1F4D]">
                 <tr>
                   <th className="py-2.5 px-3 font-extrabold w-10">#</th>
                   <th className="py-2.5 px-3 font-extrabold">الصنف</th>
@@ -198,11 +204,11 @@ export function PrintablePartnerInvoiceModal({
                   <th className="py-2.5 px-3 font-extrabold text-left">الإجمالي</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5E0D5]">
+              <tbody className="divide-y divide-[#D9E4F5]">
                 {invoice.items.map((item, idx) => (
                   <tr key={`${item.title}_${idx}`}>
-                    <td className="py-2.5 px-3 tabular-nums text-[#5B6B6D]">{idx + 1}</td>
-                    <td className="py-2.5 px-3 font-bold text-[#0F2A2E]">{item.title}</td>
+                    <td className="py-2.5 px-3 tabular-nums text-[#5B626D]">{idx + 1}</td>
+                    <td className="py-2.5 px-3 font-bold text-[#0A1F4D]">{item.title}</td>
                     <td className="py-2.5 px-3 text-center tabular-nums">
                       {item.quantity} {item.unit}
                     </td>
@@ -218,16 +224,16 @@ export function PrintablePartnerInvoiceModal({
             </table>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t-2 border-[#0F2A2E]/15">
-            <div className="text-xs text-[#5B6B6D] space-y-1 max-w-md">
+          <div className="print-keep-together flex flex-wrap print:flex-nowrap items-center justify-between gap-4 pt-2 border-t-2 border-[#0A1F4D]/15">
+            <div className="text-xs text-[#5B626D] space-y-1 max-w-md">
               {invoice.notes && (
                 <p>
-                  <strong className="text-[#0F2A2E]">ملاحظات:</strong> {invoice.notes}
+                  <strong className="text-[#0A1F4D]">ملاحظات:</strong> {invoice.notes}
                 </p>
               )}
               <p>شكراً لتعاملكم مع {invoice.shopName} عبر منصة الماسة للخدمات الفنية.</p>
             </div>
-            <div className="bg-[#0F2A2E] text-white rounded-xl px-5 py-3 text-center min-w-[180px]">
+            <div className="bg-[#0A1F4D] text-white rounded-xl px-5 py-3 text-center min-w-[180px]">
               <div className="text-[11px] text-white/75">الإجمالي النهائي</div>
               <div className="text-xl sm:text-2xl font-extrabold tabular-nums">
                 {invoice.totalAmount.toLocaleString('ar-EG')} ج.م
@@ -255,7 +261,8 @@ export function PrintablePartnerInvoiceModal({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -436,14 +443,14 @@ export function PartnerInvoiceTab({
     <div className="space-y-6">
       <form
         onSubmit={(e) => void handleIssueInvoice(e)}
-        className="p-4 sm:p-5 rounded-2xl bg-[#FAF9F6] border border-[#E5E0D5] space-y-4"
+        className="p-4 sm:p-5 rounded-2xl bg-[#F8FAFF] border border-[#D9E4F5] space-y-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-extrabold text-[#0F2A2E] inline-flex items-center gap-2">
-            <Printer className="w-5 h-5 text-[#0F766E]" />
+          <h2 className="text-base font-extrabold text-[#0A1F4D] inline-flex items-center gap-2">
+            <Printer className="w-5 h-5 text-[#0B57C2]" />
             إنشاء وطباعة فاتورة مباشرة للعميل
           </h2>
-          <span className="text-xs text-[#5B6B6D]">
+          <span className="text-xs text-[#5B626D]">
             تُحفظ الفاتورة وتُطبع فوراً بدون انتظار الإدارة — وتظهر للإدارة تلقائياً للمتابعة
           </span>
         </div>
@@ -456,7 +463,7 @@ export function PartnerInvoiceTab({
             value={customerName}
             onChange={(e) => setCustomerName(e.target.value)}
             placeholder="اسم العميل"
-            className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm"
+            className="h-10 px-3 bg-white border border-[#D9E4F5] rounded-lg text-sm"
           />
           <input
             type="tel"
@@ -464,12 +471,12 @@ export function PartnerInvoiceTab({
             value={customerPhone}
             onChange={(e) => setCustomerPhone(e.target.value)}
             placeholder="هاتف العميل (اختياري)"
-            className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm text-right"
+            className="h-10 px-3 bg-white border border-[#D9E4F5] rounded-lg text-sm text-right"
           />
           <select
             value={paymentMethod}
             onChange={(e) => setPaymentMethod(e.target.value as StorePaymentMethod)}
-            className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm"
+            className="h-10 px-3 bg-white border border-[#D9E4F5] rounded-lg text-sm"
           >
             <option value="cod">كاش / عند الاستلام</option>
             <option value="vodafone_cash">فودافون كاش</option>
@@ -478,25 +485,25 @@ export function PartnerInvoiceTab({
         </div>
 
         {/* Quick pick from catalog */}
-        <div className="bg-white border border-[#E5E0D5] rounded-xl p-3.5 space-y-2.5">
+        <div className="bg-white border border-[#D9E4F5] rounded-xl p-3.5 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-extrabold text-[#0F2A2E]">
+            <span className="text-xs font-extrabold text-[#0A1F4D]">
               اختر أصنافاً من معرضك (بضغطة واحدة):
             </span>
             <div className="relative w-full sm:w-64">
-              <Search className="w-3.5 h-3.5 text-[#5B6B6D] absolute right-2.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-[#5B626D] absolute right-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={catalogSearch}
                 onChange={(e) => setCatalogSearch(e.target.value)}
                 placeholder="ابحث في أصناف معرضك..."
-                className="w-full h-8 pr-8 pl-2.5 bg-[#FAF9F6] border border-[#E5E0D5] rounded-lg text-xs"
+                className="w-full h-8 pr-8 pl-2.5 bg-[#F8FAFF] border border-[#D9E4F5] rounded-lg text-xs"
               />
             </div>
           </div>
 
           {matchingCatalog.length === 0 ? (
-            <p className="text-xs text-[#5B6B6D]">
+            <p className="text-xs text-[#5B626D]">
               لا توجد أصناف متاحة مطابقة — يمكنك إضافة صنف يدوي بالأسفل.
             </p>
           ) : (
@@ -506,11 +513,11 @@ export function PartnerInvoiceTab({
                   key={prod.id}
                   type="button"
                   onClick={() => handleAddCatalogProduct(prod)}
-                  className="px-2.5 py-1.5 rounded-lg bg-[#FAF9F6] hover:bg-[#0F766E]/10 border border-[#E5E0D5] hover:border-[#0F766E]/40 text-xs font-bold text-[#0F2A2E] inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-2.5 py-1.5 rounded-lg bg-[#F8FAFF] hover:bg-[#0B57C2]/10 border border-[#D9E4F5] hover:border-[#0B57C2]/40 text-xs font-bold text-[#0A1F4D] inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Plus className="w-3 h-3 text-[#0F766E]" />
+                  <Plus className="w-3 h-3 text-[#0B57C2]" />
                   <span>{prod.title}</span>
-                  <span className="text-[#0F766E] tabular-nums">
+                  <span className="text-[#0B57C2] tabular-nums">
                     ({prod.price.toLocaleString('ar-EG')} ج.م)
                   </span>
                 </button>
@@ -520,8 +527,8 @@ export function PartnerInvoiceTab({
         </div>
 
         {/* Manual custom line */}
-        <div className="bg-white border border-[#E5E0D5] rounded-xl p-3.5 space-y-2.5">
-          <div className="text-xs font-extrabold text-[#0F2A2E]">
+        <div className="bg-white border border-[#D9E4F5] rounded-xl p-3.5 space-y-2.5">
+          <div className="text-xs font-extrabold text-[#0A1F4D]">
             أو إضافة صنف يدوي (اكتب سعرك الصافي وتُضاف {partner.commissionRate}% تلقائياً للعميل):
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-[1fr_95px_80px_135px_auto] gap-2">
@@ -530,12 +537,12 @@ export function PartnerInvoiceTab({
               value={manualTitle}
               onChange={(e) => setManualTitle(e.target.value)}
               placeholder="اسم الصنف"
-              className="h-9 px-2.5 bg-[#FAF9F6] border border-[#E5E0D5] rounded-lg text-xs"
+              className="h-9 px-2.5 bg-[#F8FAFF] border border-[#D9E4F5] rounded-lg text-xs"
             />
             <select
               value={manualUnit}
               onChange={(e) => setManualUnit(e.target.value)}
-              className="h-9 px-2 bg-[#FAF9F6] border border-[#E5E0D5] rounded-lg text-xs"
+              className="h-9 px-2 bg-[#F8FAFF] border border-[#D9E4F5] rounded-lg text-xs"
             >
               {PRODUCT_UNITS.map((u) => (
                 <option key={u} value={u}>
@@ -550,7 +557,7 @@ export function PartnerInvoiceTab({
               value={manualQty}
               onChange={(e) => setManualQty(e.target.value)}
               placeholder="الكمية"
-              className="h-9 px-2 bg-[#FAF9F6] border border-[#E5E0D5] rounded-lg text-xs text-center tabular-nums"
+              className="h-9 px-2 bg-[#F8FAFF] border border-[#D9E4F5] rounded-lg text-xs text-center tabular-nums"
             />
             <input
               type="number"
@@ -558,12 +565,12 @@ export function PartnerInvoiceTab({
               value={manualNetPrice}
               onChange={(e) => setManualNetPrice(e.target.value)}
               placeholder="سعرك الصافي"
-              className="h-9 px-2.5 bg-[#FAF9F6] border border-[#E5E0D5] rounded-lg text-xs tabular-nums"
+              className="h-9 px-2.5 bg-[#F8FAFF] border border-[#D9E4F5] rounded-lg text-xs tabular-nums"
             />
             <button
               type="button"
               onClick={handleAddManualLine}
-              className="h-9 px-3 rounded-lg bg-[#0F2A2E] text-white text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+              className="h-9 px-3 rounded-lg bg-[#0A1F4D] text-white text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
               إضافة
@@ -573,15 +580,15 @@ export function PartnerInvoiceTab({
 
         {/* Invoice lines */}
         {lines.length > 0 && (
-          <div className="bg-white border border-[#E5E0D5] rounded-xl divide-y divide-[#F1EEE6]">
+          <div className="bg-white border border-[#D9E4F5] rounded-xl divide-y divide-[#F1EEE6]">
             {lines.map((line, idx) => (
               <div
                 key={`${line.title}_${idx}`}
                 className="p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="font-bold text-[#0F2A2E]">{line.title}</div>
-                  <div className="text-[#5B6B6D] tabular-nums">
+                  <div className="font-bold text-[#0A1F4D]">{line.title}</div>
+                  <div className="text-[#5B626D] tabular-nums">
                     سعر العميل للوحدة: {line.unitPrice.toLocaleString('ar-EG')} ج.م / {line.unit}
                   </div>
                 </div>
@@ -589,7 +596,7 @@ export function PartnerInvoiceTab({
                   <button
                     type="button"
                     onClick={() => updateLineQty(idx, line.quantity - 1)}
-                    className="w-7 h-7 rounded-lg bg-[#F4F2EC] flex items-center justify-center cursor-pointer"
+                    className="w-7 h-7 rounded-lg bg-[#F1F6FD] flex items-center justify-center cursor-pointer"
                   >
                     <Minus className="w-3.5 h-3.5" />
                   </button>
@@ -599,12 +606,12 @@ export function PartnerInvoiceTab({
                   <button
                     type="button"
                     onClick={() => updateLineQty(idx, line.quantity + 1)}
-                    className="w-7 h-7 rounded-lg bg-[#F4F2EC] flex items-center justify-center cursor-pointer"
+                    className="w-7 h-7 rounded-lg bg-[#F1F6FD] flex items-center justify-center cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <div className="font-extrabold text-[#0F766E] tabular-nums min-w-[72px] text-left">
+                <div className="font-extrabold text-[#0B57C2] tabular-nums min-w-[72px] text-left">
                   {line.lineTotal.toLocaleString('ar-EG')} ج.م
                 </div>
                 <button
@@ -618,8 +625,8 @@ export function PartnerInvoiceTab({
               </div>
             ))}
 
-            <div className="p-3 bg-[#0F2A2E]/5 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
-              <div className="text-[#5B6B6D]">
+            <div className="p-3 bg-[#0A1F4D]/5 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+              <div className="text-[#5B626D]">
                 صافي المعرض (لك كاملاً):{' '}
                 <strong className="text-[#047857]">
                   {totalShopNet.toLocaleString('ar-EG')} ج.م
@@ -629,7 +636,7 @@ export function PartnerInvoiceTab({
                   {totalAppShare.toLocaleString('ar-EG')} ج.م
                 </strong>
               </div>
-              <div className="text-sm font-extrabold text-[#0F2A2E]">
+              <div className="text-sm font-extrabold text-[#0A1F4D]">
                 إجمالي العميل: {invoiceTotal.toLocaleString('ar-EG')} ج.م
               </div>
             </div>
@@ -641,7 +648,7 @@ export function PartnerInvoiceTab({
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           placeholder="ملاحظات إضافية على الفاتورة (اختياري)"
-          className="w-full h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm"
+          className="w-full h-10 px-3 bg-white border border-[#D9E4F5] rounded-lg text-sm"
         />
 
         {error && (
@@ -660,7 +667,7 @@ export function PartnerInvoiceTab({
           <button
             type="submit"
             disabled={submitting || lines.length === 0}
-            className="h-11 px-5 rounded-xl bg-[#0F766E] hover:bg-[#0D625B] disabled:opacity-55 text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
+            className="h-11 px-5 rounded-xl bg-[#0B57C2] hover:bg-[#0D2F62] disabled:opacity-55 text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
           >
             {submitting ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -674,15 +681,15 @@ export function PartnerInvoiceTab({
 
       {/* Issued Invoices History */}
       <div className="space-y-3">
-        <h3 className="text-sm font-extrabold text-[#0F2A2E]">
+        <h3 className="text-sm font-extrabold text-[#0A1F4D]">
           سجل الفواتير الصادرة ({invoices.length})
         </h3>
         {invoices.length === 0 ? (
-          <div className="text-center py-8 text-xs text-[#5B6B6D] border border-dashed border-[#E5E0D5] rounded-xl">
+          <div className="text-center py-8 text-xs text-[#5B626D] border border-dashed border-[#D9E4F5] rounded-xl">
             لم تصدر أي فواتير مباشرة بعد.
           </div>
         ) : (
-          <div className="border border-[#E5E0D5] rounded-2xl divide-y divide-[#F1EEE6] bg-white overflow-hidden">
+          <div className="border border-[#D9E4F5] rounded-2xl divide-y divide-[#F1EEE6] bg-white overflow-hidden">
             {invoices.map((inv) => (
               <div
                 key={inv.id}
@@ -690,11 +697,11 @@ export function PartnerInvoiceTab({
               >
                 <div className="space-y-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span dir="ltr" className="font-extrabold text-[#0F766E] tabular-nums">
+                    <span dir="ltr" className="font-extrabold text-[#0B57C2] tabular-nums">
                       {inv.invoiceCode}
                     </span>
                     <span>·</span>
-                    <span className="text-[#5B6B6D]">
+                    <span className="text-[#5B626D]">
                       {new Date(inv.createdAt).toLocaleString('ar-EG', {
                         dateStyle: 'medium',
                         timeStyle: 'short',
@@ -711,13 +718,13 @@ export function PartnerInvoiceTab({
                         : 'لم تُطبع بعد'}
                     </span>
                   </div>
-                  <div className="text-sm font-extrabold text-[#0F2A2E]">
+                  <div className="text-sm font-extrabold text-[#0A1F4D]">
                     العميل: {inv.customerName} —{' '}
-                    <span className="text-[#0F766E] tabular-nums">
+                    <span className="text-[#0B57C2] tabular-nums">
                       {inv.totalAmount.toLocaleString('ar-EG')} ج.م
                     </span>
                   </div>
-                  <div className="text-xs text-[#5B6B6D] truncate">
+                  <div className="text-xs text-[#5B626D] truncate">
                     {inv.items.map((it) => `${it.title} ×${it.quantity}`).join('، ')}
                   </div>
                 </div>
@@ -725,7 +732,7 @@ export function PartnerInvoiceTab({
                   <button
                     type="button"
                     onClick={() => setPreviewInvoice(inv)}
-                    className="h-9 px-3 rounded-lg bg-[#0F766E] hover:bg-[#0D625B] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="h-9 px-3 rounded-lg bg-[#0B57C2] hover:bg-[#0D2F62] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Printer className="w-3.5 h-3.5" />
                     عرض / طباعة

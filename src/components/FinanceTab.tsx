@@ -289,22 +289,22 @@ export function FinanceTab({
     <div className="space-y-8">
       {/* Combined Financial summary strip (Technicians + Showrooms) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-4 rounded-xl bg-[#FAF9F6] border border-[#E5E0D5]">
-          <div className="text-xs text-[#5B6B6D]">إجمالي الأعمال والمبيعات</div>
-          <div className="font-display text-xl sm:text-2xl font-extrabold text-[#0F2A2E] tabular-nums mt-1">
+        <div className="p-4 rounded-xl bg-[#F8FAFF] border border-[#D9E4F5]">
+          <div className="text-xs text-[#5B626D]">إجمالي الأعمال والمبيعات</div>
+          <div className="font-display text-xl sm:text-2xl font-extrabold text-[#0A1F4D] tabular-nums mt-1">
             {combinedTotals.totalBilled.toLocaleString('ar-EG')} ج.م
           </div>
-          <div className="text-[11px] text-[#5B6B6D] mt-0.5 tabular-nums">
+          <div className="text-[11px] text-[#5B626D] mt-0.5 tabular-nums">
             فنيون: {totals.totalBilled.toLocaleString('ar-EG')} · معارض:{' '}
             {partnerTotals.totalSales.toLocaleString('ar-EG')}
           </div>
         </div>
-        <div className="p-4 rounded-xl bg-[#FAF9F6] border border-[#E5E0D5]">
-          <div className="text-xs text-[#5B6B6D]">إجمالي نسب الشركة</div>
-          <div className="font-display text-xl sm:text-2xl font-extrabold text-[#0F766E] tabular-nums mt-1">
+        <div className="p-4 rounded-xl bg-[#F8FAFF] border border-[#D9E4F5]">
+          <div className="text-xs text-[#5B626D]">إجمالي نسب الشركة</div>
+          <div className="font-display text-xl sm:text-2xl font-extrabold text-[#0B57C2] tabular-nums mt-1">
             {combinedTotals.totalCompanyDue.toLocaleString('ar-EG')} ج.م
           </div>
-          <div className="text-[11px] text-[#5B6B6D] mt-0.5 tabular-nums">
+          <div className="text-[11px] text-[#5B626D] mt-0.5 tabular-nums">
             فنيون: {totals.totalCompanyDue.toLocaleString('ar-EG')} · معارض:{' '}
             {partnerTotals.totalCompanyDue.toLocaleString('ar-EG')}
           </div>
@@ -333,15 +333,15 @@ export function FinanceTab({
 
       {/* Showroom Electronic Payments & 10% Commissions Overview */}
       {(partnerSales.length > 0 || storeOrders.some((o) => o.paymentMethod === 'vodafone_cash' || o.paymentMethod === 'instapay')) && (
-        <div className="space-y-3 bg-white border border-[#E5E0D5] rounded-2xl p-4 sm:p-5">
+        <div className="space-y-3 bg-white border border-[#D9E4F5] rounded-2xl p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="font-display text-base font-bold text-[#0F2A2E]">
+              <h2 className="font-display text-base font-bold text-[#0A1F4D]">
                 مبيعات ونسب المعارض ({DEFAULT_PARTNER_COMMISSION_RATE}%) ومدفوعات {PAYMENT_WALLET_NUMBER}
               </h2>
-              <p className="text-xs text-[#5B6B6D]">
+              <p className="text-xs text-[#5B626D]">
                 محصّل عبر فودافون كاش / إنستاباي:{' '}
-                <strong className="text-[#0F766E] tabular-nums">
+                <strong className="text-[#0B57C2] tabular-nums">
                   {partnerTotals.verifiedElectronicTotal.toLocaleString('ar-EG')} ج.م
                 </strong>
                 {partnerTotals.netPayableToShops > 0 && (
@@ -368,14 +368,14 @@ export function FinanceTab({
           )}
 
           {partnerSales.length > 0 && (
-            <div className="divide-y divide-[#E5E0D5] border border-[#E5E0D5] rounded-xl px-4">
+            <div className="divide-y divide-[#D9E4F5] border border-[#D9E4F5] rounded-xl px-4">
               {partnerSales.map((sale) => {
                 const netShop = Math.max(0, Math.round((sale.saleAmount - sale.companyShare) * 100) / 100);
                 const statusColor =
                   sale.status === 'paid'
                     ? 'text-[#047857] bg-[#ECFDF5] border-[#A7F3D0]'
                     : sale.status === 'approved'
-                    ? 'text-[#0F766E] bg-[#0F766E]/10 border-[#0F766E]/30'
+                    ? 'text-[#0B57C2] bg-[#0B57C2]/10 border-[#0B57C2]/30'
                     : sale.status === 'rejected'
                     ? 'text-[#B91C1C] bg-[#FEF2F2] border-[#FECACA]'
                     : 'text-[#B45309] bg-[#FFFBEB] border-[#FDE68A]';
@@ -386,41 +386,41 @@ export function FinanceTab({
                   >
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span dir="ltr" className="font-bold text-[#0F766E] tabular-nums">
+                        <span dir="ltr" className="font-bold text-[#0B57C2] tabular-nums">
                           {sale.referenceCode}
                         </span>
                         {sale.invoiceRef && (
-                          <span dir="ltr" className="text-[#5B6B6D] tabular-nums">
+                          <span dir="ltr" className="text-[#5B626D] tabular-nums">
                             ({sale.invoiceRef})
                           </span>
                         )}
-                        <span className="font-extrabold text-[#0F2A2E]">{sale.shopName}</span>
+                        <span className="font-extrabold text-[#0A1F4D]">{sale.shopName}</span>
                         <span className={`px-2 py-0.5 rounded-md border font-bold ${statusColor}`}>
                           {PARTNER_SALE_STATUS_LABELS[sale.status]}
                         </span>
                       </div>
-                      <div className="text-[#5B6B6D]">
-                        {sale.description} · العميل: <strong className="text-[#0F2A2E]">{sale.customerName}</strong>
+                      <div className="text-[#5B626D]">
+                        {sale.description} · العميل: <strong className="text-[#0A1F4D]">{sale.customerName}</strong>
                       </div>
                       {sale.adminNote && (
-                        <div className="text-[11px] font-semibold text-[#0F766E]">{sale.adminNote}</div>
+                        <div className="text-[11px] font-semibold text-[#0B57C2]">{sale.adminNote}</div>
                       )}
                     </div>
                     <div className="flex flex-wrap items-center gap-3 shrink-0 tabular-nums">
                       <div>
-                        <span className="text-[#5B6B6D]">قيمة البيع: </span>
-                        <strong className="text-[#0F2A2E]">
+                        <span className="text-[#5B626D]">قيمة البيع: </span>
+                        <strong className="text-[#0A1F4D]">
                           {sale.saleAmount.toLocaleString('ar-EG')} ج.م
                         </strong>
                       </div>
                       <div>
-                        <span className="text-[#5B6B6D]">إضافة التطبيق ({sale.commissionRate}%): </span>
-                        <strong className="text-[#0F766E]">
+                        <span className="text-[#5B626D]">إضافة التطبيق ({sale.commissionRate}%): </span>
+                        <strong className="text-[#0B57C2]">
                           {sale.companyShare.toLocaleString('ar-EG')} ج.م
                         </strong>
                       </div>
                       <div>
-                        <span className="text-[#5B6B6D]">صافي المعرض كاملاً: </span>
+                        <span className="text-[#5B626D]">صافي المعرض كاملاً: </span>
                         <strong className="text-[#B45309]">
                           {netShop.toLocaleString('ar-EG')} ج.م
                         </strong>
@@ -434,10 +434,10 @@ export function FinanceTab({
 
           {storeOrders.some((o) => o.paymentMethod === 'vodafone_cash' || o.paymentMethod === 'instapay') && (
             <div className="pt-2 space-y-2">
-              <div className="text-xs font-extrabold text-[#0F2A2E]">
+              <div className="text-xs font-extrabold text-[#0A1F4D]">
                 سجل التحويلات الإلكترونية للمعرض ({PAYMENT_WALLET_NUMBER})
               </div>
-              <div className="divide-y divide-[#E5E0D5] border border-[#E5E0D5] rounded-xl px-4 bg-[#FAF9F6]">
+              <div className="divide-y divide-[#D9E4F5] border border-[#D9E4F5] rounded-xl px-4 bg-[#F8FAFF]">
                 {storeOrders
                   .filter((o) => o.paymentMethod === 'vodafone_cash' || o.paymentMethod === 'instapay')
                   .map((o) => (
@@ -446,21 +446,21 @@ export function FinanceTab({
                       className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
                     >
                       <div className="flex flex-wrap items-center gap-2">
-                        <span dir="ltr" className="font-bold text-[#0F2A2E] tabular-nums">
+                        <span dir="ltr" className="font-bold text-[#0A1F4D] tabular-nums">
                           {o.invoiceCode || o.referenceCode}
                         </span>
-                        <span className="text-[#0F766E] font-bold">
+                        <span className="text-[#0B57C2] font-bold">
                           {STORE_PAYMENT_METHOD_LABELS[o.paymentMethod ?? 'instapay']}
                         </span>
-                        <span className="text-[#5B6B6D]">
+                        <span className="text-[#5B626D]">
                           {o.productTitle} — {o.shopName}
                         </span>
                       </div>
                       <div className="flex items-center gap-2 tabular-nums">
-                        <strong className="text-[#0F2A2E]">
+                        <strong className="text-[#0A1F4D]">
                           {o.totalAmount.toLocaleString('ar-EG')} ج.م
                         </strong>
-                        <span className="font-bold text-[#5B6B6D]">
+                        <span className="font-bold text-[#5B626D]">
                           {STORE_PAYMENT_STATUS_LABELS[o.paymentStatus ?? 'awaiting_verification']}
                         </span>
                       </div>

@@ -26,7 +26,7 @@ export function ProductEditPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const shown = imageData === undefined ? initialImage : imageData;
-  const field = 'h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm w-full';
+  const field = 'h-10 px-3 bg-white border border-[#D9E4F5] rounded-lg text-sm w-full';
 
   const pick = async (file?: File) => {
     if (!file) return;
@@ -57,7 +57,7 @@ export function ProductEditPanel({
   };
 
   return (
-    <div className="md:col-span-4 p-3 rounded-xl bg-[#FAF9F6] border border-[#E5E0D5] space-y-2">
+    <div className="md:col-span-4 p-3 rounded-xl bg-[#F8FAFF] border border-[#D9E4F5] space-y-2">
       <label className="block text-xs font-bold">
         اسم الصنف
         <input className={field} value={title} maxLength={140} onChange={(e) => setTitle(e.target.value)} />
@@ -85,7 +85,7 @@ export function ProductEditPanel({
       {error && <p role="alert" className="text-xs font-bold text-[#B91C1C]">{error}</p>}
       <div className="flex gap-2">
         <button type="button" disabled={busy} onClick={() => void save()}
-          className="h-9 px-4 rounded-lg bg-[#0F766E] text-white text-xs font-bold cursor-pointer disabled:opacity-50">
+          className="h-9 px-4 rounded-lg bg-[#0B57C2] text-white text-xs font-bold cursor-pointer disabled:opacity-50">
           حفظ التعديل
         </button>
         <button type="button" onClick={onClose} className="h-9 px-4 rounded-lg border text-xs font-bold cursor-pointer">

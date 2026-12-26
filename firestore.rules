@@ -1255,5 +1255,28 @@ service cloud.firestore {
 
       allow delete: if false;
     }
+
+    // دفتر التاجر الخاص: سعر الشراء وحسابات الآجل — صاحبه بس اللي يشوفه
+    match /partner_books/{uid}/costs/{productId} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid &&
+        request.resource.data.keys().hasOnly(['cost']) &&
+        request.resource.data.cost is number &&
+        request.resource.data.cost >= 0 && request.resource.data.cost <= 10000000;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+    match /partner_books/{uid}/ledger/{entryId} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid &&
+        request.resource.data.keys().hasOnly(['customerName', 'phone', 'amount', 'note', 'createdAt']) &&
+        request.resource.data.customerName is string &&
+        request.resource.data.customerName.size() >= 2 && request.resource.data.customerName.size() <= 100 &&
+        request.resource.data.phone is string && request.resource.data.phone.size() <= 20 &&
+        request.resource.data.note is string && request.resource.data.note.size() <= 200 &&
+        request.resource.data.amount is number && request.resource.data.amount != 0 &&
+        request.resource.data.amount >= -10000000 && request.resource.data.amount <= 10000000 &&
+        request.resource.data.createdAt == request.time;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
   }
 }

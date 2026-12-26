@@ -971,7 +971,7 @@ export function AdminDashboardPage({
   const getStatusClass = (status: RequestStatus) => {
     if (status === 'completed') return 'text-[#047857]';
     if (status === 'assigned') return 'text-[#0369A1]';
-    if (status === 'confirmed') return 'text-[#0F766E]';
+    if (status === 'confirmed') return 'text-[#0B57C2]';
     if (status === 'cancelled') return 'text-[#B91C1C]';
     return 'text-[#B45309]';
   };
@@ -994,7 +994,7 @@ export function AdminDashboardPage({
               <button
                 type="button"
                 onClick={() => setShowChangePassword(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#0F766E] hover:bg-[#0F766E]/8 border border-[#0F766E]/25 bg-white rounded-lg cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#0B57C2] hover:bg-[#0B57C2]/8 border border-[#0B57C2]/25 bg-white rounded-lg cursor-pointer"
               >
                 <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>تغيير كلمة المرور</span>
@@ -1311,7 +1311,7 @@ export function AdminDashboardPage({
                     </div>
                     <div className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E2E8F0]">
                       <div className="text-xs text-[#526071]">تم التنفيذ</div>
-                      <div className="font-display text-2xl font-extrabold text-[#0F766E] tabular-nums mt-0.5">
+                      <div className="font-display text-2xl font-extrabold text-[#0B57C2] tabular-nums mt-0.5">
                         {stats.completed}
                       </div>
                     </div>
@@ -1576,7 +1576,7 @@ export function AdminDashboardPage({
                                   ? orderBids.find((b) => b.status === 'accepted')
                                   : undefined;
                               return (
-                                <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5E0D5] space-y-2">
+                                <div className="p-3.5 rounded-xl bg-[#F8FAFF] border border-[#D9E4F5] space-y-2">
                                   {legacyAcceptedBid && (
                                     <div className="p-2.5 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] flex flex-wrap items-center justify-between gap-2 text-xs text-[#92400E]">
                                       <span className="font-bold">
@@ -1592,7 +1592,7 @@ export function AdminDashboardPage({
                                       </button>
                                     </div>
                                   )}
-                                  <div className="text-xs font-extrabold text-[#0F2A2E]">
+                                  <div className="text-xs font-extrabold text-[#0A1F4D]">
                                     عروض أسعار الفنيين ({orderBids.length})
                                   </div>
                                   <div className="space-y-2">
@@ -1609,10 +1609,10 @@ export function AdminDashboardPage({
                                       return (
                                         <div
                                           key={bid.id}
-                                          className="flex flex-wrap items-center justify-between gap-2 bg-white border border-[#E5E0D5] rounded-lg px-3 py-2 text-xs"
+                                          className="flex flex-wrap items-center justify-between gap-2 bg-white border border-[#D9E4F5] rounded-lg px-3 py-2 text-xs"
                                         >
                                           <div className="space-y-0.5">
-                                            <div className="font-bold text-[#0F2A2E]">
+                                            <div className="font-bold text-[#0A1F4D]">
                                               {bid.technicianName}
                                               {bid.status === 'accepted' && (
                                                 <span className="text-[#047857] mr-2">
@@ -1621,14 +1621,14 @@ export function AdminDashboardPage({
                                               )}
                                             </div>
                                             {bid.message && (
-                                              <div className="text-[#5B6B6D]">{bid.message}</div>
+                                              <div className="text-[#5B626D]">{bid.message}</div>
                                             )}
                                           </div>
                                           <div className="flex flex-wrap items-center gap-2 shrink-0 tabular-nums">
-                                            <span className="font-extrabold text-[#0F766E]">
+                                            <span className="font-extrabold text-[#0B57C2]">
                                               للعميل: {bid.proposedPrice.toLocaleString('ar-EG')} ج.م
                                             </span>
-                                            <span className="text-[#5B6B6D] font-semibold">
+                                            <span className="text-[#5B626D] font-semibold">
                                               (للفني: {techNet.toLocaleString('ar-EG')} ج.م)
                                             </span>
                                             <span className="text-[#B45309] font-semibold">
@@ -1639,7 +1639,7 @@ export function AdminDashboardPage({
                                               type="button"
                                               disabled={isBusy}
                                               onClick={() => void handleApproveBid(order, bid)}
-                                              className="h-8 px-3 text-xs font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-lg cursor-pointer disabled:opacity-50"
+                                              className="h-8 px-3 text-xs font-bold text-white bg-[#0B57C2] hover:bg-[#0D2F62] rounded-lg cursor-pointer disabled:opacity-50"
                                             >
                                               اعتماد وتوجيه ({bidRate}%)
                                             </button>
@@ -2176,7 +2176,7 @@ export function AdminDashboardPage({
                           type="button"
                           disabled={syncingRatings}
                           onClick={() => void handleSyncRatings()}
-                          className="h-8 px-3 text-xs font-bold text-[#0F766E] bg-[#0F766E]/8 border border-[#0F766E]/25 rounded-lg cursor-pointer disabled:opacity-50"
+                          className="h-8 px-3 text-xs font-bold text-[#0B57C2] bg-[#0B57C2]/8 border border-[#0B57C2]/25 rounded-lg cursor-pointer disabled:opacity-50"
                         >
                           {syncingRatings ? 'جاري التحديث...' : 'تحديث متوسط تقييم الفنيين'}
                         </button>

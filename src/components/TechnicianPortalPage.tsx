@@ -548,10 +548,10 @@ export function TechnicianPortalPage({
       <div className="max-w-5xl mx-auto space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-extrabold text-[#0F2A2E]">
+            <h1 className="text-2xl font-extrabold text-[#0A1F4D]">
               بوابة الفنيين — الماسة
             </h1>
-            <p className="text-xs sm:text-sm text-[#5B6B6D] mt-0.5">
+            <p className="text-xs sm:text-sm text-[#5B626D] mt-0.5">
               استعرض الطلبات المتاحة، قدّم عرض سعرك وتفاوض، وتابع طلباتك وتقييماتك.
             </p>
           </div>
@@ -562,7 +562,7 @@ export function TechnicianPortalPage({
                 <button
                   type="button"
                   onClick={() => setShowChangePassword(true)}
-                  className="h-10 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#0F766E] border border-[#0F766E]/25 bg-white hover:bg-[#0F766E]/8 rounded-lg cursor-pointer"
+                  className="h-10 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#0B57C2] border border-[#0B57C2]/25 bg-white hover:bg-[#0B57C2]/8 rounded-lg cursor-pointer"
                 >
                   <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>تغيير كلمة المرور</span>
@@ -570,7 +570,7 @@ export function TechnicianPortalPage({
                 <button
                   type="button"
                   onClick={() => void handleSignOut()}
-                  className="h-10 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#5B6B6D] hover:text-[#0F2A2E] border border-[#E5E0D5] bg-white rounded-lg cursor-pointer"
+                  className="h-10 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#5B626D] hover:text-[#0A1F4D] border border-[#D9E4F5] bg-white rounded-lg cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>خروج</span>
@@ -580,7 +580,7 @@ export function TechnicianPortalPage({
             <button
               type="button"
               onClick={onRegisterNew}
-              className="h-10 px-3.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F766E] border border-[#0F766E]/25 bg-[#0F766E]/8 hover:bg-[#0F766E]/12 rounded-lg cursor-pointer"
+              className="h-10 px-3.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B57C2] border border-[#0B57C2]/25 bg-[#0B57C2]/8 hover:bg-[#0B57C2]/12 rounded-lg cursor-pointer"
             >
               <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>تسجيل فني جديد</span>
@@ -588,19 +588,19 @@ export function TechnicianPortalPage({
           </div>
         </div>
 
-        <div className="bg-white border border-[#E5E0D5] rounded-2xl p-5 sm:p-8 shadow-xs">
+        <div className="bg-white border border-[#D9E4F5] rounded-2xl p-5 sm:p-8 shadow-xs">
           {!authReady ? (
-            <div className="flex items-center justify-center py-14 text-sm text-[#5B6B6D] gap-2">
-              <Loader2 className="w-5 h-5 animate-spin text-[#0F766E]" />
+            <div className="flex items-center justify-center py-14 text-sm text-[#5B626D] gap-2">
+              <Loader2 className="w-5 h-5 animate-spin text-[#0B57C2]" />
               <span>جاري التحميل...</span>
             </div>
           ) : !user || user.isAnonymous ? (
             <div className="max-w-md mx-auto py-6 space-y-5">
               <div className="text-center space-y-1.5">
-                <h2 className="text-xl font-bold text-[#0F2A2E]">
+                <h2 className="text-xl font-bold text-[#0A1F4D]">
                   تسجيل دخول الفني
                 </h2>
-                <p className="text-xs sm:text-sm text-[#5B6B6D]">
+                <p className="text-xs sm:text-sm text-[#5B626D]">
                   استخدم اسم المستخدم وكلمة المرور الخاصة بك.
                 </p>
               </div>
@@ -611,7 +611,7 @@ export function TechnicianPortalPage({
                 <div>
                   <label
                     htmlFor="tech-login-username"
-                    className="block text-xs font-medium text-[#5B6B6D] mb-1.5"
+                    className="block text-xs font-medium text-[#5B626D] mb-1.5"
                   >
                     اسم المستخدم
                   </label>
@@ -623,14 +623,14 @@ export function TechnicianPortalPage({
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder="مثال: ali_tech"
-                    className="w-full h-11 px-3.5 bg-[#FAF9F6] border border-[#E5E0D5] rounded-lg text-sm text-[#0F2A2E] text-right focus:bg-white focus:border-[#0F766E]"
+                    className="w-full h-11 px-3.5 bg-[#F8FAFF] border border-[#D9E4F5] rounded-lg text-sm text-[#0A1F4D] text-right focus:bg-white focus:border-[#0B57C2]"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="tech-login-password"
-                    className="block text-xs font-medium text-[#5B6B6D] mb-1.5"
+                    className="block text-xs font-medium text-[#5B626D] mb-1.5"
                   >
                     كلمة المرور
                   </label>
@@ -643,13 +643,13 @@ export function TechnicianPortalPage({
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full h-11 pr-3.5 pl-10 bg-[#FAF9F6] border border-[#E5E0D5] rounded-lg text-sm text-[#0F2A2E] text-right focus:bg-white focus:border-[#0F766E]"
+                      className="w-full h-11 pr-3.5 pl-10 bg-[#F8FAFF] border border-[#D9E4F5] rounded-lg text-sm text-[#0A1F4D] text-right focus:bg-white focus:border-[#0B57C2]"
                     />
                     <button
                       type="button"
                       aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
                       onClick={() => setShowPassword((p) => !p)}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 text-[#5B6B6D] hover:text-[#0F2A2E] cursor-pointer"
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-[#5B626D] hover:text-[#0A1F4D] cursor-pointer"
                     >
                       {showPassword ? (
                         <EyeOff className="w-4 h-4" />
@@ -669,35 +669,35 @@ export function TechnicianPortalPage({
                 <button
                   type="submit"
                   disabled={authBusy}
-                  className="w-full h-11 inline-flex items-center justify-center gap-2 text-sm font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-lg cursor-pointer disabled:opacity-60"
+                  className="w-full h-11 inline-flex items-center justify-center gap-2 text-sm font-bold text-white bg-[#0B57C2] hover:bg-[#0D2F62] rounded-lg cursor-pointer disabled:opacity-60"
                 >
                   {authBusy && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>دخول لبوابة الفني</span>
                 </button>
               </form>
 
-              <p className="text-center text-xs text-[#5B6B6D]">
+              <p className="text-center text-xs text-[#5B626D]">
                 لسه جديد معانا؟{' '}
                 <button
                   type="button"
                   onClick={onRegisterNew}
-                  className="font-semibold text-[#0F766E] hover:underline cursor-pointer"
+                  className="font-semibold text-[#0B57C2] hover:underline cursor-pointer"
                 >
                   سجّل حساب فني جديد واقرأ العقد
                 </button>
               </p>
             </div>
           ) : loading && !profile ? (
-            <div className="flex items-center justify-center py-14 text-sm text-[#5B6B6D] gap-2">
-              <Loader2 className="w-5 h-5 animate-spin text-[#0F766E]" />
+            <div className="flex items-center justify-center py-14 text-sm text-[#5B626D] gap-2">
+              <Loader2 className="w-5 h-5 animate-spin text-[#0B57C2]" />
               <span>جاري جلب بيانات حسابك...</span>
             </div>
           ) : !profile ? (
             <div className="text-center py-10 space-y-4">
-              <p className="font-bold text-[#0F2A2E]">
+              <p className="font-bold text-[#0A1F4D]">
                 هذا الحساب غير مرتبط بملف فني
               </p>
-              <p className="text-xs sm:text-sm text-[#5B6B6D]">
+              <p className="text-xs sm:text-sm text-[#5B626D]">
                 تواصل مع إدارة الماسة ({WHATSAPP_DISPLAY}) أو سجّل كفني جديد.
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2">
@@ -712,7 +712,7 @@ export function TechnicianPortalPage({
                 <button
                   type="button"
                   onClick={() => void handleSignOut()}
-                  className="px-4 py-2 text-xs font-medium text-[#0F2A2E] border border-[#E5E0D5] rounded-lg cursor-pointer"
+                  className="px-4 py-2 text-xs font-medium text-[#0A1F4D] border border-[#D9E4F5] rounded-lg cursor-pointer"
                 >
                   تسجيل خروج
                 </button>
@@ -726,10 +726,10 @@ export function TechnicianPortalPage({
                   ? 'الحساب موقوف مؤقتاً من الإدارة'
                   : REGISTRATION_STATUS_LABELS[profile.registrationStatus]}
               </div>
-              <h2 className="text-xl font-bold text-[#0F2A2E]">
+              <h2 className="text-xl font-bold text-[#0A1F4D]">
                 مرحباً أ/ {profile.name}
               </h2>
-              <p className="text-sm text-[#5B6B6D] max-w-md mx-auto leading-relaxed">
+              <p className="text-sm text-[#5B626D] max-w-md mx-auto leading-relaxed">
                 {profile.registrationStatus === 'pending_review'
                   ? 'طلب انضمامك قيد المراجعة من الإدارة. فور الاعتماد ستظهر لك هنا الطلبات المتاحة لتقديم عروض أسعارك.'
                   : profile.registrationStatus === 'rejected'
@@ -740,7 +740,7 @@ export function TechnicianPortalPage({
                 <button
                   type="button"
                   onClick={() => setShowContract(true)}
-                  className="h-10 px-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F766E] border border-[#0F766E]/25 bg-[#0F766E]/8 rounded-lg cursor-pointer"
+                  className="h-10 px-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B57C2] border border-[#0B57C2]/25 bg-[#0B57C2]/8 rounded-lg cursor-pointer"
                 >
                   <FileText className="w-4 h-4" />
                   <span>عرض عقد الشراكة</span>
@@ -761,22 +761,22 @@ export function TechnicianPortalPage({
           ) : (
             <div className="space-y-6">
               {/* Profile header */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E5E0D5]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#D9E4F5]">
                 <div>
-                  <div className="text-xs text-[#5B6B6D]">
+                  <div className="text-xs text-[#5B626D]">
                     <span className="font-semibold text-[#047857]">فني معتمد</span>
                     {' · '}
                     <span>{profile.specialty}</span>
                     {profile.username && (
                       <>
                         {' · '}
-                        <span dir="ltr" className="font-semibold text-[#0F766E]">
+                        <span dir="ltr" className="font-semibold text-[#0B57C2]">
                           @{profile.username}
                         </span>
                       </>
                     )}
                   </div>
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F2A2E] mt-1">
+                  <h2 className="text-xl sm:text-2xl font-extrabold text-[#0A1F4D] mt-1">
                     أهلاً أ/ {profile.name}
                   </h2>
                 </div>
@@ -789,7 +789,7 @@ export function TechnicianPortalPage({
                     className={`h-9 px-3 text-xs font-semibold rounded-lg border cursor-pointer ${
                       profile.available
                         ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]'
-                        : 'bg-[#FAF9F6] border-[#E5E0D5] text-[#5B6B6D]'
+                        : 'bg-[#F8FAFF] border-[#D9E4F5] text-[#5B626D]'
                     }`}
                   >
                     الحالة: {profile.available ? 'متاح للطلبات' : 'مشغول حالياً'}
@@ -797,7 +797,7 @@ export function TechnicianPortalPage({
                   <button
                     type="button"
                     onClick={() => setShowContract(true)}
-                    className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F766E] border border-[#0F766E]/25 bg-[#0F766E]/8 rounded-lg cursor-pointer"
+                    className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B57C2] border border-[#0B57C2]/25 bg-[#0B57C2]/8 rounded-lg cursor-pointer"
                   >
                     <FileText className="w-3.5 h-3.5" />
                     <span>العقد</span>
@@ -807,7 +807,7 @@ export function TechnicianPortalPage({
                     disabled={loading}
                     onClick={() => user && void loadPortalData(user.uid)}
                     aria-label="تحديث"
-                    className="h-9 px-2.5 inline-flex items-center justify-center border border-[#E5E0D5] rounded-lg text-[#0F2A2E] cursor-pointer"
+                    className="h-9 px-2.5 inline-flex items-center justify-center border border-[#D9E4F5] rounded-lg text-[#0A1F4D] cursor-pointer"
                   >
                     <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
                   </button>
@@ -829,46 +829,46 @@ export function TechnicianPortalPage({
 
               {/* Financial & rating summary */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5E0D5]">
-                  <div className="text-xs text-[#5B6B6D]">طلبات متاحة الآن</div>
-                  <div className="text-xl font-extrabold text-[#0F766E] tabular-nums mt-0.5">
+                <div className="p-3.5 rounded-xl bg-[#F8FAFF] border border-[#D9E4F5]">
+                  <div className="text-xs text-[#5B626D]">طلبات متاحة الآن</div>
+                  <div className="text-xl font-extrabold text-[#0B57C2] tabular-nums mt-0.5">
                     {openOrders.length}
                   </div>
                 </div>
-                <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5E0D5]">
-                  <div className="text-xs text-[#5B6B6D]">
+                <div className="p-3.5 rounded-xl bg-[#F8FAFF] border border-[#D9E4F5]">
+                  <div className="text-xs text-[#5B626D]">
                     نسبة الشركة ({commissionRate}%)
                   </div>
                   <div className="text-xl font-extrabold text-[#B45309] tabular-nums mt-0.5">
                     {financeSummary.remaining.toLocaleString('ar-EG')} ج.م
                   </div>
-                  <div className="text-[11px] text-[#5B6B6D]">المتبقي للسداد</div>
+                  <div className="text-[11px] text-[#5B626D]">المتبقي للسداد</div>
                 </div>
-                <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5E0D5]">
-                  <div className="text-xs text-[#5B6B6D]">صافي دخلك</div>
+                <div className="p-3.5 rounded-xl bg-[#F8FAFF] border border-[#D9E4F5]">
+                  <div className="text-xs text-[#5B626D]">صافي دخلك</div>
                   <div className="text-xl font-extrabold text-[#047857] tabular-nums mt-0.5">
                     {financeSummary.netEarned.toLocaleString('ar-EG')} ج.م
                   </div>
                 </div>
-                <div className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E5E0D5]">
-                  <div className="text-xs text-[#5B6B6D]">تقييم العملاء</div>
-                  <div className="text-xl font-extrabold text-[#0F2A2E] tabular-nums mt-0.5 inline-flex items-center gap-1">
+                <div className="p-3.5 rounded-xl bg-[#F8FAFF] border border-[#D9E4F5]">
+                  <div className="text-xs text-[#5B626D]">تقييم العملاء</div>
+                  <div className="text-xl font-extrabold text-[#0A1F4D] tabular-nums mt-0.5 inline-flex items-center gap-1">
                     <Star className="w-4 h-4 fill-[#B45309] text-[#B45309]" />
                     <span>{reviews.length > 0 ? avgRating : '—'}</span>
                   </div>
-                  <div className="text-[11px] text-[#5B6B6D]">({reviews.length} تقييم)</div>
+                  <div className="text-[11px] text-[#5B626D]">({reviews.length} تقييم)</div>
                 </div>
               </div>
 
               {/* Navigation Tabs */}
-              <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-[#E5E0D5]">
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-[#D9E4F5]">
                 <button
                   type="button"
                   onClick={() => setActiveTab('market')}
                   className={`px-4 py-2 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
                     activeTab === 'market'
-                      ? 'border-[#0F766E] text-[#0F766E] bg-[#0F766E]/5'
-                      : 'border-transparent text-[#5B6B6D] hover:text-[#0F2A2E]'
+                      ? 'border-[#0B57C2] text-[#0B57C2] bg-[#0B57C2]/5'
+                      : 'border-transparent text-[#5B626D] hover:text-[#0A1F4D]'
                   }`}
                 >
                   <Gavel className="w-4 h-4" />
@@ -884,8 +884,8 @@ export function TechnicianPortalPage({
                       onClick={() => setActiveTab('assigned')}
                       className={`px-4 py-2 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
                         activeTab === 'assigned'
-                          ? 'border-[#0F766E] text-[#0F766E] bg-[#0F766E]/5'
-                          : 'border-transparent text-[#5B6B6D] hover:text-[#0F2A2E]'
+                          ? 'border-[#0B57C2] text-[#0B57C2] bg-[#0B57C2]/5'
+                          : 'border-transparent text-[#5B626D] hover:text-[#0A1F4D]'
                       }`}
                     >
                       <Briefcase className="w-4 h-4" />
@@ -903,8 +903,8 @@ export function TechnicianPortalPage({
                   onClick={() => setActiveTab('reviews')}
                   className={`px-4 py-2 rounded-t-xl text-xs sm:text-sm font-bold whitespace-nowrap inline-flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
                     activeTab === 'reviews'
-                      ? 'border-[#0F766E] text-[#0F766E] bg-[#0F766E]/5'
-                      : 'border-transparent text-[#5B6B6D] hover:text-[#0F2A2E]'
+                      ? 'border-[#0B57C2] text-[#0B57C2] bg-[#0B57C2]/5'
+                      : 'border-transparent text-[#5B626D] hover:text-[#0A1F4D]'
                   }`}
                 >
                   <Star className="w-4 h-4" />
@@ -915,12 +915,12 @@ export function TechnicianPortalPage({
               {/* TAB 1: OPEN ORDER MARKET & BIDDING */}
               {activeTab === 'market' && (
                 <div className="space-y-3">
-                  <p className="text-xs text-[#5B6B6D]">
+                  <p className="text-xs text-[#5B626D]">
                     تُعرض الطلبات الجديدة بدون بيانات العميل الشخصية حفاظاً على الخصوصية. أدخل
                     صافي سعرك المطلوب وستُضاف نسبة التطبيق ({commissionRate}%) فوق السعر للعميل دون خصم من دخلك.
                   </p>
                   {openOrders.length === 0 ? (
-                    <div className="text-center py-10 text-sm text-[#5B6B6D] border border-dashed border-[#E5E0D5] rounded-xl">
+                    <div className="text-center py-10 text-sm text-[#5B626D] border border-dashed border-[#D9E4F5] rounded-xl">
                       لا توجد طلبات جديدة متاحة للمزايدة حالياً.
                     </div>
                   ) : (
@@ -931,12 +931,12 @@ export function TechnicianPortalPage({
                         return (
                           <article
                             key={po.referenceCode}
-                            className="border border-[#E5E0D5] rounded-xl p-4 bg-[#FAF9F6]/60 space-y-3"
+                            className="border border-[#D9E4F5] rounded-xl p-4 bg-[#F8FAFF]/60 space-y-3"
                           >
                             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                               <div className="space-y-1">
-                                <div className="flex flex-wrap items-center gap-2 text-xs text-[#5B6B6D]">
-                                  <span dir="ltr" className="font-bold text-[#0F766E] tabular-nums">
+                                <div className="flex flex-wrap items-center gap-2 text-xs text-[#5B626D]">
+                                  <span dir="ltr" className="font-bold text-[#0B57C2] tabular-nums">
                                     {po.referenceCode}
                                   </span>
                                   <span>·</span>
@@ -952,19 +952,19 @@ export function TechnicianPortalPage({
                                     </>
                                   )}
                                 </div>
-                                <h3 className="text-base font-extrabold text-[#0F2A2E]">
+                                <h3 className="text-base font-extrabold text-[#0A1F4D]">
                                   {po.serviceTitle}
                                 </h3>
-                                <p className="text-xs sm:text-sm text-[#5B6B6D]">
-                                  المنطقة: <strong className="text-[#0F2A2E]">{po.area}</strong>
+                                <p className="text-xs sm:text-sm text-[#5B626D]">
+                                  المنطقة: <strong className="text-[#0A1F4D]">{po.area}</strong>
                                 </p>
                                 {po.estimateSummary && (
-                                  <p className="text-xs text-[#0F766E]">
+                                  <p className="text-xs text-[#0B57C2]">
                                     تقدير الحاسبة: {po.estimateSummary}
                                   </p>
                                 )}
                                 {po.notes && (
-                                  <p className="text-xs text-[#5B6B6D]">التفاصيل: {po.notes}</p>
+                                  <p className="text-xs text-[#5B626D]">التفاصيل: {po.notes}</p>
                                 )}
                                 {myBid && !isEditing && (() => {
                                   const { baseAmount: myNet, appShare: addedFee } =
@@ -989,8 +989,8 @@ export function TechnicianPortalPage({
                                 }
                                 className={`h-9 px-4 text-xs font-bold rounded-lg whitespace-nowrap shrink-0 cursor-pointer ${
                                   myBid
-                                    ? 'bg-white border border-[#0F766E] text-[#0F766E]'
-                                    : 'bg-[#0F766E] hover:bg-[#0D625B] text-white'
+                                    ? 'bg-white border border-[#0B57C2] text-[#0B57C2]'
+                                    : 'bg-[#0B57C2] hover:bg-[#0D2F62] text-white'
                                 }`}
                               >
                                 {isEditing
@@ -1004,7 +1004,7 @@ export function TechnicianPortalPage({
                             {isEditing && (
                               <form
                                 onSubmit={(e) => void handleSubmitBid(e, po)}
-                                className="pt-3 border-t border-[#E5E0D5] space-y-3"
+                                className="pt-3 border-t border-[#D9E4F5] space-y-3"
                               >
                                 <div className="grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-3">
                                   <input
@@ -1014,26 +1014,26 @@ export function TechnicianPortalPage({
                                     value={bidPrice}
                                     onChange={(e) => setBidPrice(e.target.value)}
                                     placeholder="صافي سعرك المطلوب (ج.م)"
-                                    className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm tabular-nums"
+                                    className="h-10 px-3 bg-white border border-[#D9E4F5] rounded-lg text-sm tabular-nums"
                                   />
                                   <input
                                     type="text"
                                     value={bidMessage}
                                     onChange={(e) => setBidMessage(e.target.value)}
                                     placeholder="رسالة تفاوض للعميل (مثال: شامل المعاينة والمصنعية)"
-                                    className="h-10 px-3 bg-white border border-[#E5E0D5] rounded-lg text-sm"
+                                    className="h-10 px-3 bg-white border border-[#D9E4F5] rounded-lg text-sm"
                                   />
                                 </div>
 
                                 {bidPriceNum > 0 && (
-                                  <div className="text-xs bg-white border border-[#E5E0D5] rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 tabular-nums">
+                                  <div className="text-xs bg-white border border-[#D9E4F5] rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 tabular-nums">
                                     <span className="text-[#047857] font-bold">
                                       صافي دخلك (لك كاملاً): {bidNetEarned.toLocaleString('ar-EG')} ج.م
                                     </span>
                                     <span className="text-[#B45309] font-semibold">
                                       إضافة التطبيق ({commissionRate}%): +{bidAppFee.toLocaleString('ar-EG')} ج.م
                                     </span>
-                                    <span className="text-[#0F2A2E] font-bold">
+                                    <span className="text-[#0A1F4D] font-bold">
                                       السعر المعروض للعميل: {bidCustomerTotal.toLocaleString('ar-EG')} ج.م
                                     </span>
                                   </div>
@@ -1043,7 +1043,7 @@ export function TechnicianPortalPage({
                                   <button
                                     type="submit"
                                     disabled={bidBusy}
-                                    className="h-9 px-5 inline-flex items-center gap-2 text-xs font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-lg cursor-pointer disabled:opacity-60"
+                                    className="h-9 px-5 inline-flex items-center gap-2 text-xs font-bold text-white bg-[#0B57C2] hover:bg-[#0D2F62] rounded-lg cursor-pointer disabled:opacity-60"
                                   >
                                     {bidBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                                     <span>{myBid ? 'تحديث عرض السعر' : 'إرسال عرض السعر'}</span>
@@ -1063,7 +1063,7 @@ export function TechnicianPortalPage({
               {activeTab === 'assigned' && (
                 <div className="space-y-3">
                   {orders.length === 0 ? (
-                    <div className="text-center py-8 text-sm text-[#5B6B6D] border border-dashed border-[#E5E0D5] rounded-xl">
+                    <div className="text-center py-8 text-sm text-[#5B626D] border border-dashed border-[#D9E4F5] rounded-xl">
                       لا توجد طلبات موجهة لك حالياً. قدّم عروضاً في تبويب «سوق الطلبات المتاحة».
                     </div>
                   ) : (
@@ -1097,29 +1097,29 @@ export function TechnicianPortalPage({
                         return (
                           <article
                             key={order.id}
-                            className="border border-[#E5E0D5] rounded-2xl p-4 sm:p-5 bg-[#FAF9F6]/50 space-y-3.5"
+                            className="border border-[#D9E4F5] rounded-2xl p-4 sm:p-5 bg-[#F8FAFF]/50 space-y-3.5"
                           >
                             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                               <div className="space-y-1.5">
-                                <div className="flex flex-wrap items-center gap-2 text-xs text-[#5B6B6D]">
-                                  <span dir="ltr" className="font-bold text-[#0F766E] tabular-nums">
+                                <div className="flex flex-wrap items-center gap-2 text-xs text-[#5B626D]">
+                                  <span dir="ltr" className="font-bold text-[#0B57C2] tabular-nums">
                                     {order.referenceCode}
                                   </span>
                                   <span>·</span>
-                                  <span className="font-semibold text-[#0F2A2E]">
+                                  <span className="font-semibold text-[#0A1F4D]">
                                     {STATUS_LABELS[order.status]}
                                   </span>
                                   <span>·</span>
                                   <span className="tabular-nums">{order.preferredDate}</span>
                                 </div>
-                                <h4 className="text-base font-extrabold text-[#0F2A2E]">
+                                <h4 className="text-base font-extrabold text-[#0A1F4D]">
                                   {order.customerName} — {order.serviceTitle}
                                 </h4>
-                                <p className="text-xs sm:text-sm text-[#5B6B6D]">
+                                <p className="text-xs sm:text-sm text-[#5B626D]">
                                   {order.area} · {order.address} · {order.preferredSlot}
                                 </p>
                                 {order.notes && (
-                                  <p className="text-xs text-[#5B6B6D]">ملاحظات: {order.notes}</p>
+                                  <p className="text-xs text-[#5B626D]">ملاحظات: {order.notes}</p>
                                 )}
 
                                 {!order.acceptedByTech && order.status === 'assigned' && (
@@ -1136,9 +1136,9 @@ export function TechnicianPortalPage({
                                 )}
 
                                 {amt > 0 && (
-                                  <div className="pt-1 text-xs text-[#0F2A2E] flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+                                  <div className="pt-1 text-xs text-[#0A1F4D] flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
                                     <span className="inline-flex items-center gap-1 font-semibold">
-                                      <Wallet className="w-3.5 h-3.5 text-[#0F766E]" />
+                                      <Wallet className="w-3.5 h-3.5 text-[#0B57C2]" />
                                       المُحصَّل: {amt.toLocaleString('ar-EG')} ج.م
                                     </span>
                                     <span className="text-[#B45309] font-bold">
@@ -1156,9 +1156,9 @@ export function TechnicianPortalPage({
                                   <button
                                     type="button"
                                     onClick={() => openInvoiceModal(order)}
-                                    className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-bold text-[#0F2A2E] bg-white border border-[#E5E0D5] hover:border-[#0F766E] rounded-lg whitespace-nowrap cursor-pointer"
+                                    className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-bold text-[#0A1F4D] bg-white border border-[#D9E4F5] hover:border-[#0B57C2] rounded-lg whitespace-nowrap cursor-pointer"
                                   >
-                                    <Receipt className="w-3.5 h-3.5 text-[#0F766E]" />
+                                    <Receipt className="w-3.5 h-3.5 text-[#0B57C2]" />
                                     <span>فاتورة العميل / واتساب</span>
                                   </button>
                                 )}
@@ -1178,7 +1178,7 @@ export function TechnicianPortalPage({
 
                                 <a
                                   href={`tel:${order.phone}`}
-                                  className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#0F2A2E] bg-white border border-[#E5E0D5] rounded-lg whitespace-nowrap"
+                                  className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#0A1F4D] bg-white border border-[#D9E4F5] rounded-lg whitespace-nowrap"
                                 >
                                   <Phone className="w-3.5 h-3.5" />
                                   <span>اتصال</span>
@@ -1188,13 +1188,13 @@ export function TechnicianPortalPage({
 
                             {/* Action strip: Accept order & Complete job */}
                             {order.status !== 'cancelled' && (
-                              <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-[#E5E0D5]">
+                              <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-[#D9E4F5]">
                                 {!order.acceptedByTech && order.status !== 'completed' && (
                                   <button
                                     type="button"
                                     disabled={isBusy}
                                     onClick={() => void handleAcceptAssignedOrder(order)}
-                                    className="h-9 px-4 inline-flex items-center gap-1.5 text-xs font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-lg whitespace-nowrap cursor-pointer disabled:opacity-60"
+                                    className="h-9 px-4 inline-flex items-center gap-1.5 text-xs font-bold text-white bg-[#0B57C2] hover:bg-[#0D2F62] rounded-lg whitespace-nowrap cursor-pointer disabled:opacity-60"
                                   >
                                     {isBusy ? (
                                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1235,7 +1235,7 @@ export function TechnicianPortalPage({
                                         e.target.value as RequestStatus
                                       )
                                     }
-                                    className="h-9 px-2.5 bg-white border border-[#E5E0D5] rounded-lg text-xs font-medium cursor-pointer disabled:opacity-50"
+                                    className="h-9 px-2.5 bg-white border border-[#D9E4F5] rounded-lg text-xs font-medium cursor-pointer disabled:opacity-50"
                                   >
                                     <option value="assigned">تم الاستلام</option>
                                     <option value="confirmed">تم تأكيد الموعد</option>
@@ -1251,10 +1251,10 @@ export function TechnicianPortalPage({
                                 className="p-4 rounded-xl bg-white border border-[#FCD34D] space-y-3"
                               >
                                 <div className="space-y-0.5">
-                                  <h5 className="text-sm font-extrabold text-[#0F2A2E]">
+                                  <h5 className="text-sm font-extrabold text-[#0A1F4D]">
                                     إنهاء العمل وتسجيل المبلغ المُحصَّل من العميل
                                   </h5>
-                                  <p className="text-xs text-[#5B6B6D]">
+                                  <p className="text-xs text-[#5B626D]">
                                     اكتب إجمالي المبلغ المُحصَّل من العميل (شامل إضافة التطبيق {rate}%) — صافي أجرك يصلك كاملاً دون أي خصم.
                                   </p>
                                 </div>
@@ -1266,12 +1266,12 @@ export function TechnicianPortalPage({
                                     value={collectedAmount}
                                     onChange={(e) => setCollectedAmount(e.target.value)}
                                     placeholder="المبلغ المُحصَّل من العميل (ج.م)"
-                                    className="flex-1 h-10 px-3 bg-[#FAF9F6] border border-[#E5E0D5] rounded-lg text-sm tabular-nums"
+                                    className="flex-1 h-10 px-3 bg-[#F8FAFF] border border-[#D9E4F5] rounded-lg text-sm tabular-nums"
                                   />
                                   <button
                                     type="submit"
                                     disabled={isBusy}
-                                    className="h-10 px-5 inline-flex items-center justify-center gap-1.5 text-xs font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-lg cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                    className="h-10 px-5 inline-flex items-center justify-center gap-1.5 text-xs font-bold text-white bg-[#0B57C2] hover:bg-[#0D2F62] rounded-lg cursor-pointer disabled:opacity-60 whitespace-nowrap"
                                   >
                                     {isBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                                     <span>تأكيد انتهاء العمل وحساب النسبة</span>
@@ -1279,9 +1279,9 @@ export function TechnicianPortalPage({
                                 </div>
                                 {collectedNum > 0 && (
                                   <div className="grid grid-cols-3 gap-2 pt-1 text-center text-xs tabular-nums">
-                                    <div className="p-2 rounded-lg bg-[#FAF9F6] border border-[#E5E0D5]">
-                                      <div className="text-[#5B6B6D]">المُحصَّل</div>
-                                      <div className="font-extrabold text-[#0F2A2E] mt-0.5">
+                                    <div className="p-2 rounded-lg bg-[#F8FAFF] border border-[#D9E4F5]">
+                                      <div className="text-[#5B626D]">المُحصَّل</div>
+                                      <div className="font-extrabold text-[#0A1F4D] mt-0.5">
                                         {collectedNum.toLocaleString('ar-EG')} ج.م
                                       </div>
                                     </div>
@@ -1304,9 +1304,9 @@ export function TechnicianPortalPage({
 
                             {/* Transfer receipt proof upload & status */}
                             {order.status === 'completed' && share > 0 && (
-                              <div className="p-3.5 rounded-xl bg-white border border-[#E5E0D5] space-y-3">
+                              <div className="p-3.5 rounded-xl bg-white border border-[#D9E4F5] space-y-3">
                                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                                  <div className="font-extrabold text-[#0F2A2E]">
+                                  <div className="font-extrabold text-[#0A1F4D]">
                                     تحويل نسبة التطبيق ({rate}%):{' '}
                                     <span className="text-[#B45309] tabular-nums">
                                       {share.toLocaleString('ar-EG')} ج.م
@@ -1334,7 +1334,7 @@ export function TechnicianPortalPage({
                                       onClick={() =>
                                         setViewingProofImage(order.paymentProofData ?? null)
                                       }
-                                      className="rounded-lg overflow-hidden border border-[#E5E0D5] hover:border-[#0F766E] cursor-pointer shrink-0"
+                                      className="rounded-lg overflow-hidden border border-[#D9E4F5] hover:border-[#0B57C2] cursor-pointer shrink-0"
                                       aria-label="تكبير صورة إيصال التحويل"
                                     >
                                       <img
@@ -1343,15 +1343,15 @@ export function TechnicianPortalPage({
                                         className="w-16 h-16 object-cover"
                                       />
                                     </button>
-                                    <div className="text-xs text-[#5B6B6D] space-y-0.5">
-                                      <div className="font-semibold text-[#0F2A2E]">
+                                    <div className="text-xs text-[#5B626D] space-y-0.5">
+                                      <div className="font-semibold text-[#0A1F4D]">
                                         تم إرفاق صورة الإيصال (اضغط على الصورة للتكبير)
                                       </div>
                                       {order.paymentProofNote && (
                                         <div>ملاحظة التحويل: {order.paymentProofNote}</div>
                                       )}
                                       {order.paymentNote && (
-                                        <div className="text-[#0F766E] font-medium">
+                                        <div className="text-[#0B57C2] font-medium">
                                           رد الإدارة: {order.paymentNote}
                                         </div>
                                       )}
@@ -1360,18 +1360,18 @@ export function TechnicianPortalPage({
                                 )}
 
                                 {canUploadProof && (
-                                  <div className="space-y-2.5 pt-2 border-t border-[#E5E0D5]">
-                                    <p className="text-[11px] text-[#5B6B6D]">
+                                  <div className="space-y-2.5 pt-2 border-t border-[#D9E4F5]">
+                                    <p className="text-[11px] text-[#5B626D]">
                                       حوّل المبلغ ({share.toLocaleString('ar-EG')} ج.م) عبر
                                       فودافون كاش أو انستاباي على رقم الإدارة{' '}
-                                      <strong dir="ltr" className="text-[#0F2A2E]">
+                                      <strong dir="ltr" className="text-[#0A1F4D]">
                                         {WHATSAPP_DISPLAY}
                                       </strong>{' '}
                                       ثم ارفع صورة إيصال التحويل هنا لتأكيد السداد.
                                     </p>
 
                                     <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
-                                      <label className="h-10 px-3.5 inline-flex items-center justify-center gap-1.5 text-xs font-bold text-[#0F766E] bg-[#0F766E]/8 hover:bg-[#0F766E]/12 border border-[#0F766E]/25 rounded-lg cursor-pointer whitespace-nowrap">
+                                      <label className="h-10 px-3.5 inline-flex items-center justify-center gap-1.5 text-xs font-bold text-[#0B57C2] bg-[#0B57C2]/8 hover:bg-[#0B57C2]/12 border border-[#0B57C2]/25 rounded-lg cursor-pointer whitespace-nowrap">
                                         <ImagePlus className="w-4 h-4" />
                                         <span>
                                           {isUploadingThisOrder && proofPreview
@@ -1406,7 +1406,7 @@ export function TechnicianPortalPage({
                                           setProofNote(e.target.value);
                                         }}
                                         placeholder="رقم العملية أو طريقة التحويل (اختياري)"
-                                        className="flex-1 h-10 px-3 bg-[#FAF9F6] border border-[#E5E0D5] rounded-lg text-xs"
+                                        className="flex-1 h-10 px-3 bg-[#F8FAFF] border border-[#D9E4F5] rounded-lg text-xs"
                                       />
                                     </div>
 
@@ -1415,13 +1415,13 @@ export function TechnicianPortalPage({
                                         <img
                                           src={proofPreview}
                                           alt="معاينة الإيصال"
-                                          className="w-20 h-20 object-cover rounded-lg border border-[#E5E0D5]"
+                                          className="w-20 h-20 object-cover rounded-lg border border-[#D9E4F5]"
                                         />
                                         <button
                                           type="button"
                                           disabled={proofBusy}
                                           onClick={() => void handleUploadPaymentProof(order)}
-                                          className="h-10 px-5 inline-flex items-center gap-1.5 text-xs font-bold text-white bg-[#0F766E] hover:bg-[#0D625B] rounded-lg cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                          className="h-10 px-5 inline-flex items-center gap-1.5 text-xs font-bold text-white bg-[#0B57C2] hover:bg-[#0D2F62] rounded-lg cursor-pointer disabled:opacity-60 whitespace-nowrap"
                                         >
                                           {proofBusy && (
                                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1452,15 +1452,15 @@ export function TechnicianPortalPage({
               {activeTab === 'reviews' && (
                 <div className="space-y-3">
                   {reviews.length === 0 ? (
-                    <div className="text-center py-8 text-sm text-[#5B6B6D] border border-dashed border-[#E5E0D5] rounded-xl">
+                    <div className="text-center py-8 text-sm text-[#5B626D] border border-dashed border-[#D9E4F5] rounded-xl">
                       لا توجد تقييمات لأدائك حتى الآن.
                     </div>
                   ) : (
-                    <div className="divide-y divide-[#E5E0D5] border border-[#E5E0D5] rounded-xl px-4">
+                    <div className="divide-y divide-[#D9E4F5] border border-[#D9E4F5] rounded-xl px-4">
                       {reviews.map((rev) => (
                         <div key={rev.id} className="py-3 space-y-1 text-xs sm:text-sm">
                           <div className="flex items-center justify-between gap-2">
-                            <span dir="ltr" className="text-xs text-[#5B6B6D] tabular-nums">
+                            <span dir="ltr" className="text-xs text-[#5B626D] tabular-nums">
                               {rev.referenceCode}
                             </span>
                             <span className="inline-flex items-center gap-1 font-bold text-[#B45309] tabular-nums">
@@ -1468,7 +1468,7 @@ export function TechnicianPortalPage({
                               {rev.score} / 5
                             </span>
                           </div>
-                          {rev.comment && <p className="text-xs text-[#5B6B6D]">{rev.comment}</p>}
+                          {rev.comment && <p className="text-xs text-[#5B626D]">{rev.comment}</p>}
                         </div>
                       ))}
                     </div>
@@ -1498,54 +1498,54 @@ export function TechnicianPortalPage({
       {/* Printable Customer Invoice Modal (ZERO mention of internal fees) */}
       {profile && invoiceOrder && (
         <div
-          className="fixed inset-0 z-50 bg-[#0F2A2E]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#0A1F4D]/60 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-label="فاتورة العميل"
         >
-          <div className="bg-white border border-[#E5E0D5] rounded-2xl w-full max-w-lg shadow-xl overflow-hidden max-h-[92vh] overflow-y-auto">
+          <div className="bg-white border border-[#D9E4F5] rounded-2xl w-full max-w-lg shadow-xl overflow-hidden max-h-[92vh] overflow-y-auto">
             <div id="printable-invoice" className="p-5 sm:p-6 space-y-5 bg-white">
-              <div className="flex items-start justify-between gap-3 border-b border-[#E5E0D5] pb-4">
+              <div className="flex items-start justify-between gap-3 border-b border-[#D9E4F5] pb-4">
                 <BrandLogo size="md" showSubtitle />
                 <button
                   type="button"
                   onClick={() => setInvoiceOrder(null)}
                   aria-label="إغلاق الفاتورة"
-                  className="no-print print:hidden w-9 h-9 inline-flex items-center justify-center rounded-lg text-[#5B6B6D] hover:bg-[#FAF9F6] cursor-pointer"
+                  className="no-print print:hidden w-9 h-9 inline-flex items-center justify-center rounded-lg text-[#5B626D] hover:bg-[#F8FAFF] cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <div className="flex items-center justify-between text-xs text-[#5B6B6D]">
-                <span className="font-bold text-sm text-[#0F2A2E]">فاتورة خدمة</span>
-                <span dir="ltr" className="font-bold text-[#0F766E] tabular-nums">
+              <div className="flex items-center justify-between text-xs text-[#5B626D]">
+                <span className="font-bold text-sm text-[#0A1F4D]">فاتورة خدمة</span>
+                <span dir="ltr" className="font-bold text-[#0B57C2] tabular-nums">
                   {invoiceOrder.referenceCode}
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 text-xs sm:text-sm bg-[#FAF9F6] border border-[#E5E0D5] rounded-xl p-4">
+              <div className="grid grid-cols-2 gap-3 text-xs sm:text-sm bg-[#F8FAFF] border border-[#D9E4F5] rounded-xl p-4">
                 <div>
-                  <div className="text-[11px] text-[#5B6B6D]">العميل</div>
-                  <div className="font-bold text-[#0F2A2E]">{invoiceOrder.customerName}</div>
+                  <div className="text-[11px] text-[#5B626D]">العميل</div>
+                  <div className="font-bold text-[#0A1F4D]">{invoiceOrder.customerName}</div>
                 </div>
                 <div>
-                  <div className="text-[11px] text-[#5B6B6D]">التاريخ</div>
-                  <div className="font-bold text-[#0F2A2E] tabular-nums">
+                  <div className="text-[11px] text-[#5B626D]">التاريخ</div>
+                  <div className="font-bold text-[#0A1F4D] tabular-nums">
                     {new Date().toLocaleDateString('ar-EG')}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[11px] text-[#5B6B6D]">الخدمة</div>
-                  <div className="font-bold text-[#0F2A2E]">{invoiceOrder.serviceTitle}</div>
+                  <div className="text-[11px] text-[#5B626D]">الخدمة</div>
+                  <div className="font-bold text-[#0A1F4D]">{invoiceOrder.serviceTitle}</div>
                 </div>
                 <div>
-                  <div className="text-[11px] text-[#5B6B6D]">المنطقة</div>
-                  <div className="font-bold text-[#0F2A2E]">{invoiceOrder.area}</div>
+                  <div className="text-[11px] text-[#5B626D]">المنطقة</div>
+                  <div className="font-bold text-[#0A1F4D]">{invoiceOrder.area}</div>
                 </div>
                 <div className="col-span-2">
-                  <div className="text-[11px] text-[#5B6B6D]">الفني المنفّذ</div>
-                  <div className="font-bold text-[#0F2A2E]">{profile.name}</div>
+                  <div className="text-[11px] text-[#5B626D]">الفني المنفّذ</div>
+                  <div className="font-bold text-[#0A1F4D]">{profile.name}</div>
                 </div>
               </div>
 
@@ -1553,7 +1553,7 @@ export function TechnicianPortalPage({
                 <div>
                   <label
                     htmlFor="invoice-amount"
-                    className="block text-xs font-bold text-[#0F2A2E] mb-1"
+                    className="block text-xs font-bold text-[#0A1F4D] mb-1"
                   >
                     إجمالي مبلغ الفاتورة للعميل (ج.م)
                   </label>
@@ -1564,13 +1564,13 @@ export function TechnicianPortalPage({
                     value={invoiceAmount}
                     onChange={(e) => setInvoiceAmount(e.target.value)}
                     placeholder="أدخل إجمالي الفاتورة"
-                    className="w-full h-11 px-3.5 bg-[#FAF9F6] border border-[#E5E0D5] rounded-xl text-base font-bold text-[#0F2A2E] tabular-nums"
+                    className="w-full h-11 px-3.5 bg-[#F8FAFF] border border-[#D9E4F5] rounded-xl text-base font-bold text-[#0A1F4D] tabular-nums"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="invoice-notes"
-                    className="block text-xs font-bold text-[#0F2A2E] mb-1"
+                    className="block text-xs font-bold text-[#0A1F4D] mb-1"
                   >
                     تفاصيل الأعمال / قطع الغيار (اختياري)
                   </label>
@@ -1581,12 +1581,12 @@ export function TechnicianPortalPage({
                     value={invoiceNotes}
                     onChange={(e) => setInvoiceNotes(e.target.value)}
                     placeholder="مثال: صيانة وإصلاح شامل مع اختبار التشغيل"
-                    className="w-full p-3 bg-[#FAF9F6] border border-[#E5E0D5] rounded-xl text-xs sm:text-sm text-[#0F2A2E]"
+                    className="w-full p-3 bg-[#F8FAFF] border border-[#D9E4F5] rounded-xl text-xs sm:text-sm text-[#0A1F4D]"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-between p-4 rounded-xl bg-[#0F2A2E] text-white">
+              <div className="flex items-center justify-between p-4 rounded-xl bg-[#0A1F4D] text-white">
                 <span className="text-sm font-semibold">الإجمالي المطلوب</span>
                 <span className="text-xl font-extrabold tabular-nums">
                   {(Number(invoiceAmount) || 0).toLocaleString('ar-EG')} ج.م
@@ -1594,12 +1594,12 @@ export function TechnicianPortalPage({
               </div>
 
               {invoiceNotes.trim() && (
-                <p className="text-xs text-[#5B6B6D]">
+                <p className="text-xs text-[#5B626D]">
                   تفاصيل: {invoiceNotes.trim()}
                 </p>
               )}
 
-              <p className="text-[11px] text-center text-[#5B6B6D]">
+              <p className="text-[11px] text-center text-[#5B626D]">
                 شكراً لاختياركم الماسة للخدمات الفنية · يمكنكم تقييم الخدمة من صفحة متابعة الطلب.
               </p>
 
@@ -1607,7 +1607,7 @@ export function TechnicianPortalPage({
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="h-10 px-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#0F2A2E] border border-[#E5E0D5] hover:bg-[#FAF9F6] rounded-xl cursor-pointer whitespace-nowrap"
+                  className="h-10 px-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#0A1F4D] border border-[#D9E4F5] hover:bg-[#F8FAFF] rounded-xl cursor-pointer whitespace-nowrap"
                 >
                   <Printer className="w-4 h-4" />
                   <span>طباعة الفاتورة</span>
@@ -1649,7 +1649,7 @@ export function TechnicianPortalPage({
               type="button"
               onClick={() => setViewingProofImage(null)}
               aria-label="إغلاق الصورة"
-              className="absolute left-4 top-4 w-9 h-9 rounded-full bg-white/90 text-[#0F2A2E] inline-flex items-center justify-center shadow cursor-pointer"
+              className="absolute left-4 top-4 w-9 h-9 rounded-full bg-white/90 text-[#0A1F4D] inline-flex items-center justify-center shadow cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
