@@ -284,6 +284,7 @@ export default function App() {
 
       {activeView === 'calculator' && (
         <FinishingCalculatorPage
+          onOpenStore={() => navigate('store')}
           onBack={() => navigate('booking')}
           onApplyEstimate={handleApplyEstimate}
         />

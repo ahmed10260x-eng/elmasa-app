@@ -86,6 +86,8 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
   const [governorateFilter, setGovernorateFilter] = useState<'all' | 'الغربية' | 'الدقهلية'>('all');
   const [shopFilter, setShopFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
+  const [brandFilter, setBrandFilter] = useState('');
+  const brands = [...new Set(products.map((p) => p.brand).filter(Boolean))] as string[];
 
   const [cart, setCart] = useState<StoreCartItem[]>(() => loadStoredCart());
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
@@ -179,6 +181,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
   const filteredProducts = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return products.filter((p) => {
+      if (brandFilter && p.brand !== brandFilter) return false;
       if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
       if (
         governorateFilter !== 'all' &&
@@ -197,7 +200,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
         p.category.toLowerCase().includes(q)
       );
     });
-  }, [products, categoryFilter, governorateFilter, shopFilter, searchTerm]);
+  }, [products, categoryFilter, governorateFilter, shopFilter, searchTerm, brandFilter]);
 
   const cartQtyMap = useMemo(() => {
     const map = new Map<string, number>();
@@ -377,6 +380,19 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
           ))}
         </div>
       </div>
+
+      {brands.length > 0 && (
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {['', ...brands].map((b) => (
+            <button key={b} type="button" onClick={() => setBrandFilter(b)}
+              className={`px-3.5 py-1.5 rounded-full border text-xs font-bold whitespace-nowrap cursor-pointer ${
+                brandFilter === b ? 'bg-[#0B57C2] text-white border-[#0B57C2]' : 'bg-white border-[#D9E4F5]'
+              }`}>
+              {b || 'كل الماركات'}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Product Grid */}
       {loading ? (

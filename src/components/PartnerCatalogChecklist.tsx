@@ -276,6 +276,33 @@ export function PartnerCatalogChecklist({
     onProductsChanged([created, ...products]);
   };
 
+  // نفس الصنف بماركة تانية: نسخة جديدة بسعرها الخاص، ومخفية لحد ما تراجع سعرها
+  const handleCopyForBrand = async (row: DisplayRow) => {
+    const old = row.existingProduct;
+    if (!old) return;
+    const brand = window.prompt(`اكتب ماركة النسخة الجديدة من «${old.title}»`)?.trim();
+    if (!brand) return;
+    setSaveError(null);
+    try {
+      const base = (old.catalogKey || (row.isCustomExisting ? '' : row.key)).split('~')[0];
+      const created = await createMerchantProduct({
+        partner,
+        category: old.category,
+        title: old.title,
+        description: '',
+        brand,
+        catalogKey: base ? `${base}~${Date.now().toString(36)}` : undefined,
+        unit: old.unit,
+        price: old.price,
+        available: false,
+      });
+      onProductsChanged([created, ...products]);
+      setSaveSuccess(`اتضافت نسخة «${brand}». هتلاقيها في آخر القائمة: عدّل سعرها وعلّم متوفر.`);
+    } catch {
+      setSaveError('تعذر إضافة النسخة. حاول مرة أخرى.');
+    }
+  };
+
   const handleSaveAll = async () => {
     setSaveError(null);
     setSaveSuccess(null);
@@ -783,8 +810,17 @@ export function PartnerCatalogChecklist({
                         onClick={() => setEditingKey(row.key)}
                         className="mr-2 text-xs text-[#0B57C2] underline cursor-pointer"
                       >
-                        تعديل الاسم والصورة
+                        الماركة والاسم والصورة
                       </button>
+                      {row.existingProduct && (
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyForBrand(row)}
+                          className="mr-2 text-xs text-[#0B57C2] underline cursor-pointer"
+                        >
+                          + ماركة تانية
+                        </button>
+                      )}
                     </div>
                     {row.existingProduct?.brand && (
                       <div className="text-[11px] font-bold text-[#0B57C2]">

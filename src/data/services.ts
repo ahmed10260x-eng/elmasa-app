@@ -2,7 +2,7 @@ export type ServiceCategory = 'all' | 'leak' | 'construction' | 'maintenance';
 
 export type PropertyType = 'apartment' | 'villa' | 'commercial';
 
-export type FinishScope = 'rough_in' | 'full_finishing';
+export type FinishScope = 'rough_in' | 'finishing_only' | 'full_finishing';
 
 export type FinishTier = 'economy' | 'standard' | 'luxury';
 
@@ -1164,6 +1164,7 @@ export const PROPERTY_LABELS: Record<PropertyType, string> = {
 
 export const FINISH_SCOPE_LABELS: Record<FinishScope, string> = {
   rough_in: 'تأسيس فقط',
+  finishing_only: 'تشطيب فقط',
   full_finishing: 'تأسيس وتشطيب كامل',
 };
 

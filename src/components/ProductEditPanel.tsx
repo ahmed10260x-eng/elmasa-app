@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BRANDS } from '../data/brands';
 import { compressProductImage } from '../services/requestsApi';
 
 export interface ProductEdit {
@@ -64,12 +65,19 @@ export function ProductEditPanel({
       </label>
       <label className="block text-xs font-bold">
         الشركة / بلد الصنع
-        <input className={field} list="brand-options" value={brand} maxLength={40}
-          placeholder="مثال: مصري، ألماني، اسم الشركة" onChange={(e) => setBrand(e.target.value)} />
+        <input className={field} value={brand} maxLength={40}
+          placeholder="اختار من الأزرار أو اكتب اسم تاني" onChange={(e) => setBrand(e.target.value)} />
       </label>
-      <datalist id="brand-options">
-        {['مصري', 'ألماني', 'تركي', 'إيطالي', 'صيني'].map((b) => <option key={b} value={b} />)}
-      </datalist>
+      <div className="flex flex-wrap gap-1.5">
+        {BRANDS.map((b) => (
+          <button key={b} type="button" onClick={() => setBrand(b)}
+            className={`h-8 px-3 rounded-full border text-xs font-bold cursor-pointer ${
+              brand === b ? 'bg-[#0B57C2] text-white border-[#0B57C2]' : 'bg-white border-[#D9E4F5]'
+            }`}>
+            {b}
+          </button>
+        ))}
+      </div>
       <div className="flex items-center gap-3 text-xs font-bold">
         {shown && <img src={shown} alt={title} className="w-16 h-16 object-cover rounded-lg border" />}
         <label>
