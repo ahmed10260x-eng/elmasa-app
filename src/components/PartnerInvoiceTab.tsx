@@ -27,6 +27,7 @@ import {
   createPartnerDirectInvoice,
   markPartnerInvoicePrinted,
 } from '../services/requestsApi';
+import { downloadInvoiceImage } from '../services/invoiceImage';
 
 interface PrintablePartnerInvoiceModalProps {
   invoice: PartnerInvoice | null;
@@ -116,6 +117,17 @@ export function PrintablePartnerInvoiceModal({
                 <Printer className="w-3.5 h-3.5" />
               )}
               <span>طباعة الفاتورة</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                void downloadInvoiceImage(invoice, !isCustomerView).catch(() =>
+                  window.alert('تعذر حفظ الصورة. حاول مرة أخرى.')
+                )
+              }
+              className="h-9 px-3.5 rounded-lg border border-[#0B57C2] text-[#0B57C2] text-xs font-bold cursor-pointer"
+            >
+              حفظ كصورة
             </button>
             {!isCustomerView && (
             <a
