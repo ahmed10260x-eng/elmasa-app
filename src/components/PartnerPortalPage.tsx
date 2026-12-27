@@ -68,6 +68,7 @@ import {
 import { PartnerContractModal } from './PartnerContractModal';
 import { ChangePasswordModal } from './ChangePasswordModal';
 import { AccountsTab } from './AccountsTab';
+import { OrderGroupsList } from './OrderGroupsList';
 import { InventoryTab } from './InventoryTab';
 import { downloadCsv } from '../services/exportCsv';
 import { PartnerCatalogChecklist } from './PartnerCatalogChecklist';
@@ -566,10 +567,10 @@ export function PartnerPortalPage({
   };
 
   // فاتورة العميل من طلبه: تجمع كل أصناف نفس الفاتورة المقبولة، بدون تسجيل بيع أو عمولة مرة ثانية
-  const openOrderInvoice = (order: StoreOrder) => {
-    const sourceOrders = storeOrders.some((o) => o.id === order.id)
-      ? storeOrders.map((o) => (o.id === order.id ? order : o))
-      : [order, ...storeOrders];
+  const openOrderInvoice = (order: StoreOrder, list: StoreOrder[] = storeOrders) => {
+    const sourceOrders = list.some((o) => o.id === order.id)
+      ? list.map((o) => (o.id === order.id ? order : o))
+      : [order, ...list];
     const lines = sourceOrders
       .filter((o) =>
         order.invoiceCode
@@ -637,6 +638,40 @@ export function PartnerPortalPage({
     } finally {
       setBusyOrderId(null);
     }
+  };
+
+  // قبول كل أصناف الطلب مرة واحدة، وبعدها فاتورة واحدة تجمعهم
+  const handleAcceptGroup = async (lines: StoreOrder[]) => {
+    if (!partner || busyOrderId !== null || !lines.length) return;
+    setBusyOrderId(lines[0].id);
+    setError(null);
+    const done: StoreOrder[] = [];
+    try {
+      for (const order of lines) {
+        if (!order.saleRecorded) {
+          const sale = await confirmStoreOrderAndRecordSale(order, partner);
+          if (sale) {
+            setSales((prev) => (prev.some((s) => s.id === sale.id) ? prev : [sale, ...prev]));
+          }
+        }
+        const next: StoreOrder = { ...order, status: 'confirmed', saleRecorded: true };
+        done.push(next);
+        setStoreOrders((prev) => prev.map((o) => (o.id === next.id ? next : o)));
+      }
+      openOrderInvoice(done[0], done);
+    } catch {
+      setError('بعض الأصناف ما اتقبلتش. اضغط «قبول الطلب كله» تاني.');
+    } finally {
+      setBusyOrderId(null);
+    }
+  };
+
+  const handleGroupStatus = async (lines: StoreOrder[], status: StoreOrderStatus) => {
+    if (status === 'confirmed' && lines.some((o) => !o.saleRecorded)) {
+      await handleAcceptGroup(lines);
+      return;
+    }
+    for (const order of lines) await handleOrderStatus(order, status);
   };
 
   const handleCreateSale = async (e: React.FormEvent) => {
@@ -1444,143 +1479,15 @@ export function PartnerPortalPage({
                       لا توجد طلبات شراء من العملاء حالياً.
                     </div>
                   ) : (
-                    <div className="divide-y divide-[#D9E4F5] border border-[#D9E4F5] rounded-xl px-4 bg-white">
-                      {storeOrders.map((order) => {
-                        const isBusy = busyOrderId === order.id;
-                        const { baseAmount: shopNet, appShare: fee } = extractBaseAndMarkup(
-                          order.totalAmount,
-                          partner.commissionRate
-                        );
-                        return (
-                          <div
-                            key={order.id}
-                            className="py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
-                          >
-                            <div className="space-y-1">
-                              <div className="flex flex-wrap items-center gap-2 text-xs text-[#5B626D]">
-                                <span dir="ltr" className="font-bold text-[#0B57C2] tabular-nums">
-                                  {order.referenceCode}
-                                </span>
-                                {order.invoiceCode && (
-                                  <>
-                                    <span>·</span>
-                                    <span dir="ltr" className="font-bold text-[#0A1F4D] tabular-nums">
-                                      فاتورة: {order.invoiceCode}
-                                    </span>
-                                  </>
-                                )}
-                                <span>·</span>
-                                <span className="font-bold text-[#0A1F4D]">
-                                  {STORE_ORDER_STATUS_LABELS[order.status]}
-                                </span>
-                                {order.paymentMethod && (
-                                  <>
-                                    <span>·</span>
-                                    <span className="px-2 py-0.5 rounded-md bg-[#F8FAFF] border border-[#D9E4F5] text-[#0A1F4D] font-bold">
-                                      {STORE_PAYMENT_METHOD_LABELS[order.paymentMethod]}
-                                      {order.paymentMethod !== 'cod' && order.paymentStatus
-                                        ? ` — ${STORE_PAYMENT_STATUS_LABELS[order.paymentStatus]}`
-                                        : ''}
-                                    </span>
-                                  </>
-                                )}
-                                {order.saleRecorded && (
-                                  <>
-                                    <span>·</span>
-                                    <span className="text-[#047857] font-bold">
-                                      تم تسجيل عمولة التطبيق ({partner.commissionRate}%)
-                                    </span>
-                                  </>
-                                )}
-                              </div>
-                              <div className="text-sm sm:text-base font-extrabold text-[#0A1F4D]">
-                                {order.productTitle} × {order.quantity} {order.unit}
-                              </div>
-                              <div className="text-xs text-[#5B626D]">
-                                العميل: <strong className="text-[#0A1F4D]">{order.customerName}</strong> ·{' '}
-                                {order.area} · {order.address}
-                              </div>
-                              {order.notes && (
-                                <p className="text-xs text-[#5B626D]">ملاحظات: {order.notes}</p>
-                              )}
-                              <div className="text-xs font-bold tabular-nums text-[#0A1F4D]">
-                                الإجمالي للعميل: {order.totalAmount.toLocaleString('ar-EG')} ج.م ·{' '}
-                                <span className="text-[#047857]">
-                                  صافي المعرض: {shopNet.toLocaleString('ar-EG')} ج.م
-                                </span>{' '}
-                                ·{' '}
-                                <span className="text-[#B45309]">
-                                  إضافة التطبيق ({partner.commissionRate}%):{' '}
-                                  {fee.toLocaleString('ar-EG')} ج.م
-                                </span>
-                              </div>
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-2 shrink-0">
-                              {!order.saleRecorded && order.status !== 'cancelled' && (
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() => void handleConfirmAndRecordSale(order)}
-                                  className="h-9 px-3 text-xs font-bold text-white bg-[#0B57C2] hover:bg-[#0D2F62] rounded-lg cursor-pointer disabled:opacity-50"
-                                >
-                                  قبول الطلب وعمل الفاتورة (إضافة {partner.commissionRate}%)
-                                </button>
-                              )}
-
-                              {(order.saleRecorded ||
-                                order.status === 'confirmed' ||
-                                order.status === 'delivered') &&
-                                order.status !== 'cancelled' && (
-                                <button
-                                  type="button"
-                                  onClick={() => openOrderInvoice(order)}
-                                  className="h-9 px-3 text-xs font-bold text-[#0B57C2] border border-[#0B57C2] rounded-lg cursor-pointer"
-                                >
-                                  فاتورة العميل
-                                </button>
-                              )}
-
-                              {order.status !== 'cancelled' && (
-                                <select
-                                  value={order.status}
-                                  disabled={isBusy}
-                                  onChange={(e) =>
-                                    void handleOrderStatus(
-                                      order,
-                                      e.target.value as StoreOrderStatus
-                                    )
-                                  }
-                                  className="h-9 px-2.5 bg-white border border-[#D9E4F5] rounded-lg text-xs font-medium cursor-pointer"
-                                >
-                                  <option value="new">طلب جديد</option>
-                                  <option value="confirmed">تم التأكيد والتجهيز</option>
-                                  <option value="delivered">تم التسليم</option>
-                                  <option value="cancelled">ملغي</option>
-                                </select>
-                              )}
-
-                              <a
-                                href={buildStoreOrderCustomerWhatsAppUrl(order)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="h-9 px-3 inline-flex items-center gap-1 text-xs font-semibold text-white bg-[#15803D] rounded-lg"
-                              >
-                                <MessageCircle className="w-3.5 h-3.5" />
-                                واتساب
-                              </a>
-                              <a
-                                href={`tel:${order.phone}`}
-                                className="h-9 px-2.5 inline-flex items-center gap-1 text-xs font-medium text-[#0A1F4D] border border-[#D9E4F5] rounded-lg"
-                              >
-                                <Phone className="w-3.5 h-3.5" />
-                                اتصال
-                              </a>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
+                    <OrderGroupsList
+                      orders={storeOrders}
+                      rate={partner.commissionRate}
+                      busy={busyOrderId !== null}
+                      onAccept={(lines) => void handleAcceptGroup(lines)}
+                      onStatus={(lines, status) => void handleGroupStatus(lines, status)}
+                      onCancelItem={(order) => void handleOrderStatus(order, 'cancelled')}
+                      onInvoice={(order) => openOrderInvoice(order)}
+                    />
                   )}
                 </div>
               )}
