@@ -68,6 +68,7 @@ import {
   updateServiceRequestStatusInFirestore,
 } from '../services/requestsApi';
 import { BrandLogo } from './BrandLogo';
+import { CustomerRating } from './CustomerRating';
 import { ContractModal } from './ContractModal';
 import { EmailPasswordSetupBanner } from './EmailPasswordSetupBanner';
 import { ChangePasswordModal } from './ChangePasswordModal';
@@ -1185,6 +1186,13 @@ export function TechnicianPortalPage({
                                 </a>
                               </div>
                             </div>
+
+                            <CustomerRating
+                              requestId={order.id}
+                              phone={order.phone}
+                              technicianId={profile.id}
+                              canRate={order.status === 'completed' || order.status === 'cancelled'}
+                            />
 
                             {/* Action strip: Accept order & Complete job */}
                             {order.status !== 'cancelled' && (
