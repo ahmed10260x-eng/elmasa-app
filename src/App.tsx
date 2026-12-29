@@ -51,7 +51,8 @@ function viewForRole(role: ResolvedUserRole): AppView {
 }
 
 export default function App() {
-  const [activeView, setActiveView] = useState<AppView>('home');
+  // رابط الاستيكر (#booking) يفتح طلب الخدمة على طول
+  const [activeView, setActiveView] = useState<AppView>(window.location.hash === '#booking' ? 'booking' : 'home');
   const [registerTab, setRegisterTab] = useState<RegisterTab>('customer');
   const [trackCode, setTrackCode] = useState('');
   const [attachedEstimate, setAttachedEstimate] = useState<BookingEstimate | null>(null);
