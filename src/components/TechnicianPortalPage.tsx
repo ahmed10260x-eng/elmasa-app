@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { TechPhoto } from './TechPhoto';
 import { isCounted } from '../data/services';
 import { ADMIN_MARK } from '../services/guestProfile';
 import {
@@ -916,6 +917,8 @@ export function TechnicianPortalPage({
                 </button>
               </div>
 
+              <TechPhoto technicianId={profile.id} editable />
+
               {/* TAB 1: OPEN ORDER MARKET & BIDDING */}
               {activeTab === 'market' && (
                 <div className="space-y-3">
@@ -1193,6 +1196,15 @@ export function TechnicianPortalPage({
                               </div>
                             </div>
 
+                            {order.status !== 'completed' && order.status !== 'cancelled' && (
+                              <div className="grid grid-cols-3 gap-2 text-sm font-bold text-white text-center">
+                                <a href={`tel:${order.phone}`} className="py-3 rounded-xl bg-[#0B57C2]">📞 اتصال</a>
+                                <a target="_blank" rel="noreferrer" className="py-3 rounded-xl bg-[#15803D]"
+                                  href={`https://wa.me/${order.phone.replace(/\D/g, '').replace(/^0/, '20')}`}>💬 واتساب</a>
+                                <a target="_blank" rel="noreferrer" className="py-3 rounded-xl bg-[#B45309]"
+                                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${order.address} ${order.area}`)}`}>📍 المكان</a>
+                              </div>
+                            )}
                             <CustomerRating
                               requestId={order.id}
                               phone={order.phone}

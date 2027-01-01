@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { TechPhoto } from './TechPhoto';
 import { ADMIN_MARK } from '../services/guestProfile';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
@@ -564,6 +565,7 @@ export function TrackOrderPage({
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-sm font-extrabold text-[#0A1F4D]">
                               {bid.technicianName}
+                              <TechPhoto technicianId={bid.technicianId} />
                             </span>
                             <span className="inline-flex items-center gap-1 text-xs font-bold text-[#B45309]">
                               <Star className="w-3.5 h-3.5 fill-[#B45309]" />
@@ -616,6 +618,7 @@ export function TrackOrderPage({
               </div>
             )}
 
+            {tracking.assignedTechnicianId && <TechPhoto technicianId={tracking.assignedTechnicianId} />}
             {tracking.assignedTechnicianName && (
               <div className="p-4 rounded-xl bg-[#F8FAFF] border border-[#D9E4F5] space-y-2.5 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
