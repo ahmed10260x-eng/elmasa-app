@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { SimpleBoard } from './SimpleBoard';
+import { isCounted } from '../data/services';
 import { AdminBids } from './AdminBids';
 import { AdminCustomers } from './AdminCustomers';
 import { ADMIN_MARK } from '../services/guestProfile';
@@ -1297,6 +1299,7 @@ export function AdminDashboardPage({
                 <div className="space-y-6">
                   <AdminAddRequest technicians={technicians} />
                   <AdminCustomers orders={orders} />
+                  <SimpleBoard orders={orders} technicians={technicians} />
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     <div className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E2E8F0]">
                       <div className="text-xs text-[#526071]">إجمالي الطلبات</div>
@@ -2240,10 +2243,10 @@ export function AdminDashboardPage({
 
               {tab === 'finance' && canFinance && (
                 <FinanceTab
-                  orders={orders}
+                  orders={orders.filter(isCounted)}
                   technicians={technicians}
-                  partnerSales={partnerSales}
-                  storeOrders={storeOrders}
+                  partnerSales={partnerSales.filter(isCounted)}
+                  storeOrders={storeOrders.filter(isCounted)}
                   onOrderFinancialUpdated={handleOrderFinancialUpdated}
                 />
               )}

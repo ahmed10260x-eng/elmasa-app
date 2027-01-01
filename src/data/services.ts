@@ -1214,3 +1214,7 @@ export function techSplit(total: number, rate: number): { baseAmount: number; ap
   }
   return extractBaseAndMarkup(clean, rate);
 }
+
+// الحسابات بتبدأ من التاريخ ده. اللي قبله محفوظ ومش داخل في الفلوس
+export const ACCOUNTS_START = '2027-01-01';
+export const isCounted = (r: { createdAt: string }) => r.createdAt >= ACCOUNTS_START;

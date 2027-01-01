@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { isCounted } from '../data/services';
 import { ADMIN_MARK } from '../services/guestProfile';
 import {
   User,
@@ -511,7 +512,7 @@ export function TechnicianPortalPage({
     let totalPaid = 0;
     let completedCount = 0;
 
-    for (const o of orders) {
+    for (const o of orders.filter(isCounted)) {
       if (o.status === 'completed') completedCount += 1;
       const amt = o.jobAmount ?? 0;
       const rate = o.commissionRate ?? profile?.commissionRate ?? 15;
