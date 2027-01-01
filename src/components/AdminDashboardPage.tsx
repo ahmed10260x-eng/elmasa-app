@@ -54,7 +54,7 @@ import {
 import {
   AdminAccount,
   DEFAULT_COMMISSION_RATE,
-  extractBaseAndMarkup,
+  techSplit,
   GOVERNORATE_OPTIONS,
   GovernorateOption,
   MerchantReview,
@@ -526,7 +526,7 @@ export function AdminDashboardPage({
     setBusyId(order.id);
     setError(null);
     const rate = selectedTech.commissionRate ?? DEFAULT_COMMISSION_RATE;
-    const { appShare: share } = extractBaseAndMarkup(bid.proposedPrice, rate);
+    const { appShare: share } = techSplit(bid.proposedPrice, rate);
     try {
       await assignTechnicianToRequestInFirestore(
         order,
@@ -1295,7 +1295,7 @@ export function AdminDashboardPage({
 
               {tab === 'orders' && canOrders && (
                 <div className="space-y-6">
-                  <AdminAddRequest />
+                  <AdminAddRequest technicians={technicians} />
                   <AdminCustomers orders={orders} />
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     <div className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E2E8F0]">
@@ -1618,7 +1618,7 @@ export function AdminDashboardPage({
                                         order.commissionRate ??
                                         DEFAULT_COMMISSION_RATE;
                                       const { baseAmount: techNet, appShare: addedFee } =
-                                        extractBaseAndMarkup(bid.proposedPrice, bidRate);
+                                        techSplit(bid.proposedPrice, bidRate);
                                       return (
                                         <div
                                           key={bid.id}

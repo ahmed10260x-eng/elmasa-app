@@ -1188,3 +1188,29 @@ export const REGISTRATION_STATUS_LABELS: Record<RegistrationStatus, string> = {
   approved: 'معتمد',
   rejected: 'مرفوض',
 };
+
+// نسبة طلبات الفنيين: لحد 600 ج (سعر الفني) رسوم ثابتة 50 ج، وفوق كده بالنسبة المئوية
+export const TECH_FLAT_LIMIT = 600;
+export const TECH_FLAT_FEE = 50;
+
+export function techCustomerPrice(net: number, rate: number): number {
+  if (rate <= 0 || net <= 0) return Math.max(0, Math.round(net));
+  return net <= TECH_FLAT_LIMIT
+    ? Math.round(net + TECH_FLAT_FEE)
+    : calculateCustomerPriceWithMarkup(net, rate);
+}
+
+// العكس: من المبلغ اللي العميل دفعه إلى صافي الفني ونصيب التطبيق
+export function techSplit(total: number, rate: number): { baseAmount: number; appShare: number } {
+  const clean = Math.max(0, Number(total) || 0);
+  if (rate > 0) {
+    if (clean <= TECH_FLAT_LIMIT + TECH_FLAT_FEE) {
+      const appShare = Math.min(TECH_FLAT_FEE, clean);
+      return { baseAmount: clean - appShare, appShare };
+    }
+    if (clean <= TECH_FLAT_LIMIT * (1 + rate / 100)) {
+      return { baseAmount: TECH_FLAT_LIMIT, appShare: clean - TECH_FLAT_LIMIT };
+    }
+  }
+  return extractBaseAndMarkup(clean, rate);
+}

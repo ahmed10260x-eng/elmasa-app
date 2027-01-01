@@ -1,14 +1,24 @@
 import { FormEvent, useState } from 'react';
 import { ADMIN_MARK } from '../services/guestProfile';
-import { generateRefCode, SERVICE_AREAS, SERVICES } from '../data/services';
-import { saveServiceRequestToFirestore } from '../services/requestsApi';
+import {
+  generateRefCode, SERVICE_AREAS, SERVICES, Technician, techCustomerPrice, techSplit,
+} from '../data/services';
+import {
+  assignTechnicianToRequestInFirestore, buildTechnicianDispatchWhatsAppUrl, saveServiceRequestToFirestore,
+} from '../services/requestsApi';
 
 const today = () => new Date().toLocaleDateString('en-CA');
 const field = 'w-full h-11 px-3 bg-white border border-[#CBD5E1] rounded-lg text-sm';
 const empty = { name: '', phone: '', address: '', notes: '' };
 
 // طلب صيانة جالك بالتليفون أو الواتساب: الإدارة تسجله بنفسها
-export function AdminAddRequest() {
+export function AdminAddRequest({ technicians }: { technicians: Technician[] }) {
+  const [techId, setTechId] = useState('');
+  const [price, setPrice] = useState('');
+  const [dispatch, setDispatch] = useState('');
+  const tech = technicians.find((t) => t.id === techId);
+  const net = Math.max(0, Math.round(Number(price) || 0));
+  const total = tech ? techCustomerPrice(net, tech.commissionRate) : 0;
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(empty);
   const [serviceId, setServiceId] = useState(SERVICES[0].id);
@@ -31,7 +41,8 @@ export function AdminAddRequest() {
     const referenceCode = generateRefCode('MS');
     try {
       const service = SERVICES.find((s) => s.id === serviceId) ?? SERVICES[0];
-      await saveServiceRequestToFirestore({
+      setDispatch('');
+      const order = await saveServiceRequestToFirestore({
         id: `req_${Date.now()}_${referenceCode.split('-')[2]}`,
         referenceCode,
         customerName: form.name.trim(),
@@ -46,6 +57,16 @@ export function AdminAddRequest() {
         source: 'web',
       });
       setSaved({ code: referenceCode, phone, name: form.name.trim() });
+      if (tech) {
+        try {
+          await assignTechnicianToRequestInFirestore(order, tech, 'assigned', total || undefined);
+          setDispatch(buildTechnicianDispatchWhatsAppUrl(tech.phone, tech.name, order));
+          setTechId('');
+          setPrice('');
+        } catch {
+          setError('الطلب اتحفظ، بس التوجيه للفني فشل. وجّهه من القايمة.');
+        }
+      }
       setForm(empty);
       setSlot('');
     } catch {
@@ -71,6 +92,11 @@ export function AdminAddRequest() {
             )}`}>
             ابعت رقم الطلب للعميل واتساب
           </a>
+          {dispatch && (
+            <a className="underline mr-3" target="_blank" rel="noreferrer" href={dispatch}>
+              ابعت الطلب للفني واتساب
+            </a>
+          )}
         </div>
       )}
 
@@ -95,6 +121,18 @@ export function AdminAddRequest() {
             onChange={(e) => setSlot(e.target.value)} />
           <textarea className={`${field} sm:col-span-2 h-20 py-2`} placeholder="وصف المشكلة" aria-label="وصف المشكلة"
             value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+          <select className={field} aria-label="الفني" value={techId} onChange={(e) => setTechId(e.target.value)}>
+            <option value="">من غير توجيه (الفنيين يقدموا عروض)</option>
+            {technicians.map((t) => <option key={t.id} value={t.id}>{t.name} — {t.phone}</option>)}
+          </select>
+          <input type="number" min={0} className={field} aria-label="سعر الفني" placeholder="سعر الفني (اختياري)"
+            disabled={!tech} value={price} onChange={(e) => setPrice(e.target.value)} />
+          {tech && total > 0 && (
+            <p className="sm:col-span-2 text-xs font-bold">
+              العميل يدفع {total} ج · للفني {techSplit(total, tech.commissionRate).baseAmount} ج · للتطبيق{' '}
+              {techSplit(total, tech.commissionRate).appShare} ج
+            </p>
+          )}
           {error && <p role="alert" className="sm:col-span-2 text-xs font-bold text-[#B91C1C]">{error}</p>}
           <button type="submit" disabled={busy}
             className="sm:col-span-2 h-11 rounded-lg bg-[#15803D] text-white text-sm font-bold cursor-pointer disabled:opacity-50">

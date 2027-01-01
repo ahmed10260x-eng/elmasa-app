@@ -74,6 +74,7 @@ import {
   Technician,
   TechnicianReview,
   WHATSAPP_INTL,
+  techSplit,
 } from '../data/services';
 
 const REQUESTS_COLLECTION = 'service_requests';
@@ -648,7 +649,7 @@ export async function assignTechnicianToRequestInFirestore(
   if (typeof agreedPrice === 'number' && agreedPrice > 0) {
     const rate = technician?.commissionRate ?? order.commissionRate ?? DEFAULT_COMMISSION_RATE;
     const clampedRate = Math.min(60, Math.max(0, rate));
-    const { appShare: share } = extractBaseAndMarkup(agreedPrice, clampedRate);
+    const { appShare: share } = techSplit(agreedPrice, clampedRate);
     reqUpdate.jobAmount = agreedPrice;
     reqUpdate.commissionRate = clampedRate;
     reqUpdate.companyShare = share;
@@ -696,7 +697,7 @@ export async function updateOrderFinancialsInFirestore(
   const path = `${REQUESTS_COLLECTION}/${orderId}`;
   const amount = Math.max(0, Number(input.jobAmount) || 0);
   const rate = Math.min(60, Math.max(0, Number(input.commissionRate) || 0));
-  const { appShare: companyShare } = extractBaseAndMarkup(amount, rate);
+  const { appShare: companyShare } = techSplit(amount, rate);
 
   try {
     await updateDoc(doc(db, REQUESTS_COLLECTION, orderId), {
@@ -3428,7 +3429,7 @@ export async function completeOrderByTechnician(
     typeof order.commissionRate === 'number'
       ? order.commissionRate
       : Math.min(60, Math.max(0, Number(commissionRate) || DEFAULT_COMMISSION_RATE));
-  const { appShare: companyShare } = extractBaseAndMarkup(cleanAmount, cleanRate);
+  const { appShare: companyShare } = techSplit(cleanAmount, cleanRate);
 
   try {
     const batch = writeBatch(db);

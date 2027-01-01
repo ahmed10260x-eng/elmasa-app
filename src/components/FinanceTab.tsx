@@ -3,7 +3,6 @@ import { CheckCircle2, Loader2, MessageCircle, Save, X } from 'lucide-react';
 import {
   DEFAULT_COMMISSION_RATE,
   DEFAULT_PARTNER_COMMISSION_RATE,
-  extractBaseAndMarkup,
   PARTNER_SALE_STATUS_LABELS,
   PartnerSale,
   PAYMENT_PROOF_STATUS_LABELS,
@@ -15,6 +14,7 @@ import {
   STORE_PAYMENT_STATUS_LABELS,
   StoreOrder,
   Technician,
+  techSplit,
 } from '../data/services';
 import {
   buildTechnicianStatementWhatsAppUrl,
@@ -137,7 +137,7 @@ export function FinanceTab({
     const share =
       typeof order.companyShare === 'number'
         ? order.companyShare
-        : extractBaseAndMarkup(amount, rate).appShare;
+        : techSplit(amount, rate).appShare;
     setProofBusyId(order.id);
     setError(null);
     try {
@@ -172,7 +172,7 @@ export function FinanceTab({
       const share =
         typeof order.companyShare === 'number'
           ? order.companyShare
-          : extractBaseAndMarkup(amount, rate).appShare;
+          : techSplit(amount, rate).appShare;
 
       totalBilled += amount;
       totalCompanyDue += share;
@@ -202,7 +202,7 @@ export function FinanceTab({
         const share =
           typeof order.companyShare === 'number'
             ? order.companyShare
-            : extractBaseAndMarkup(amount, rate).appShare;
+            : techSplit(amount, rate).appShare;
         totalBilled += amount;
         totalCommissionOwed += share;
         if (order.commissionPaid) totalPaid += share;
@@ -544,7 +544,7 @@ export function FinanceTab({
               const amountNum = Number(d.jobAmount) || 0;
               const rateNum = Number(d.commissionRate) || 0;
               const { baseAmount: techNet, appShare: sharePreview } =
-                extractBaseAndMarkup(amountNum, rateNum);
+                techSplit(amountNum, rateNum);
               const busy = savingId === order.id;
 
               return (

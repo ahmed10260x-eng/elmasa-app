@@ -168,7 +168,7 @@ export function ContractModal({ isOpen, party, onClose }: ContractModalProps) {
                 </p>
               )}
               <p className="text-xs text-[#526071]">
-                {party.specialty} · {party.governorate} · نسبة التطبيق المضافة: {rate}%
+                {party.specialty} · {party.governorate} · نسبة التطبيق المضافة: {rate}% (لو سعر الفني 600 ج أو أقل: رسوم ثابتة 50 ج)
               </p>
             </div>
           </div>

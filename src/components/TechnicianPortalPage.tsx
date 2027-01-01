@@ -36,7 +36,7 @@ import {
 } from '../firebase';
 import {
   calculateCustomerPriceWithMarkup,
-  extractBaseAndMarkup,
+  techSplit,
   OrderBid,
   PAYMENT_PROOF_STATUS_LABELS,
   PublicOrder,
@@ -47,6 +47,7 @@ import {
   Technician,
   TechnicianReview,
   WHATSAPP_DISPLAY,
+  techCustomerPrice,
 } from '../data/services';
 import {
   acceptAssignedOrderByTechnician,
@@ -455,7 +456,7 @@ export function TechnicianPortalPage({
     setActiveBidOrderRef(po.referenceCode);
     setBidPrice(
       existing
-        ? String(Math.round(extractBaseAndMarkup(existing.proposedPrice, rate).baseAmount * 100) / 100)
+        ? String(Math.round(techSplit(existing.proposedPrice, rate).baseAmount * 100) / 100)
         : ''
     );
     setBidMessage(existing ? existing.message : '');
@@ -472,7 +473,7 @@ export function TechnicianPortalPage({
       return;
     }
     const rate = profile.commissionRate ?? 15;
-    const customerFinalPrice = calculateCustomerPriceWithMarkup(priceNum, rate);
+    const customerFinalPrice = techCustomerPrice(priceNum, rate);
     setBidBusy(true);
     setError(null);
     setBidNotice(null);
@@ -517,7 +518,7 @@ export function TechnicianPortalPage({
       const share =
         typeof o.companyShare === 'number'
           ? o.companyShare
-          : extractBaseAndMarkup(amt, rate).appShare;
+          : techSplit(amt, rate).appShare;
       totalBilled += amt;
       totalCommission += share;
       if (o.commissionPaid) totalPaid += share;
@@ -973,14 +974,14 @@ export function TechnicianPortalPage({
                                 )}
                                 {myBid && !isEditing && (() => {
                                   const { baseAmount: myNet, appShare: addedFee } =
-                                    extractBaseAndMarkup(myBid.proposedPrice, commissionRate);
+                                    techSplit(myBid.proposedPrice, commissionRate);
                                   return (
                                     <div className="mt-2 inline-flex flex-wrap items-center gap-2 text-xs font-bold text-[#047857] bg-[#ECFDF5] border border-[#A7F3D0] rounded-lg px-3 py-1.5 tabular-nums">
                                       <span>
                                         صافي سعرك (لك كاملاً): {myNet.toLocaleString('ar-EG')} ج.م
                                       </span>
                                       <span className="font-normal text-[#065F46]">
-                                        (المعروض للعميل شامل +{commissionRate}%: {myBid.proposedPrice.toLocaleString('ar-EG')} ج.م · إضافة التطبيق: {addedFee.toLocaleString('ar-EG')} ج.م)
+                                        (المعروض للعميل شامل إضافة التطبيق: {myBid.proposedPrice.toLocaleString('ar-EG')} ج.م · إضافة التطبيق: {addedFee.toLocaleString('ar-EG')} ج.م)
                                       </span>
                                     </div>
                                   );
@@ -1080,12 +1081,12 @@ export function TechnicianPortalPage({
                         const share =
                           typeof order.companyShare === 'number'
                             ? order.companyShare
-                            : extractBaseAndMarkup(amt, rate).appShare;
+                            : techSplit(amt, rate).appShare;
                         const netForTech = Math.max(0, Math.round((amt - share) * 100) / 100);
                         const isCompleting = completingOrderId === order.id;
                         const collectedNum = Number(collectedAmount) || 0;
                         const { baseAmount: collectedNet, appShare: collectedShare } =
-                          extractBaseAndMarkup(collectedNum, rate);
+                          techSplit(collectedNum, rate);
                         const proofStatus =
                           order.paymentProofStatus && order.paymentProofStatus !== 'none'
                             ? order.paymentProofStatus
