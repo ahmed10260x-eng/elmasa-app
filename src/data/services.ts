@@ -31,6 +31,7 @@ export type GovernorateOption = 'الغربية' | 'الدقهلية' | 'الغ�
 
 export type AppView =
   | 'home'
+  | 'guest'
   | 'store'
   | 'booking'
   | 'calculator'

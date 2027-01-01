@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ADMIN_MARK } from '../services/guestProfile';
 import {
   User,
   onAuthStateChanged,
@@ -944,6 +945,9 @@ export function TechnicianPortalPage({
                                   <span className="tabular-nums">{po.preferredDate}</span>
                                   <span>·</span>
                                   <span>{po.preferredSlot}</span>
+                                  {po.preferredSlot.includes(ADMIN_MARK) && (
+                                    <strong className="text-[#B45309]">عرضك يروح للإدارة مش للعميل</strong>
+                                  )}
                                   {po.bidsCount > 0 && (
                                     <>
                                       <span>·</span>

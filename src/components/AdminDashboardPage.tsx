@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AdminBids } from './AdminBids';
+import { AdminCustomers } from './AdminCustomers';
+import { ADMIN_MARK } from '../services/guestProfile';
 import { AdminAddRequest } from './AdminAddRequest';
 import { CustomerRating } from './CustomerRating';
 import {
@@ -1293,6 +1296,7 @@ export function AdminDashboardPage({
               {tab === 'orders' && canOrders && (
                 <div className="space-y-6">
                   <AdminAddRequest />
+                  <AdminCustomers orders={orders} />
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     <div className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E2E8F0]">
                       <div className="text-xs text-[#526071]">إجمالي الطلبات</div>
@@ -1428,6 +1432,10 @@ export function AdminDashboardPage({
                                 )}
 
                                 <CustomerRating requestId={order.id} phone={order.phone} />
+
+                                {order.preferredSlot.includes(ADMIN_MARK) && order.status === 'pending' && (
+                                  <AdminBids order={order} technicians={technicians} />
+                                )}
 
                                 {order.acceptedByTech && order.status !== 'cancelled' && (
                                   <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#047857] bg-[#ECFDF5] border border-[#A7F3D0] rounded-lg px-2.5 py-1">

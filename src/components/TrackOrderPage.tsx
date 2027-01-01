@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { ADMIN_MARK } from '../services/guestProfile';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
   AlertTriangle,
@@ -534,7 +535,10 @@ export function TrackOrderPage({
             )}
 
             {/* Incoming Technician Price Offers (Negotiation) */}
-            {tracking.status === 'pending' && (
+            {tracking.status === 'pending' && tracking.preferredSlot.includes(ADMIN_MARK) && (
+              <p className="text-sm font-bold">طلبك عند إدارة الماسة، وهنحدد الفني ونتواصل معاك.</p>
+            )}
+            {tracking.status === 'pending' && !tracking.preferredSlot.includes(ADMIN_MARK) && (
               <div className="space-y-3 pt-2 border-t border-[#D9E4F5]">
                 <div>
                   <h3 className="text-base font-extrabold text-[#0A1F4D]">

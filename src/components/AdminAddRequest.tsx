@@ -1,4 +1,5 @@
 import { FormEvent, useState } from 'react';
+import { ADMIN_MARK } from '../services/guestProfile';
 import { generateRefCode, SERVICE_AREAS, SERVICES } from '../data/services';
 import { saveServiceRequestToFirestore } from '../services/requestsApi';
 
@@ -40,7 +41,7 @@ export function AdminAddRequest() {
         serviceId: service.id,
         serviceTitle: service.title,
         preferredDate: date,
-        preferredSlot: slot.trim() || 'يتحدد مع العميل',
+        preferredSlot: `${(slot.trim() || 'يتحدد مع العميل').slice(0, 40)} • ${ADMIN_MARK}`,
         notes: form.notes.trim(),
         source: 'web',
       });

@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { GuestHomePage } from './components/GuestHomePage';
+import { loadGuest, saveGuest } from './services/guestProfile';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth } from './firebase';
 import {
@@ -52,7 +54,9 @@ function viewForRole(role: ResolvedUserRole): AppView {
 
 export default function App() {
   // رابط الاستيكر (#booking) يفتح طلب الخدمة على طول
-  const [activeView, setActiveView] = useState<AppView>(window.location.hash === '#booking' ? 'booking' : 'home');
+  const [activeView, setActiveView] = useState<AppView>(
+    window.location.hash === '#booking' ? 'booking' : loadGuest() ? 'guest' : 'home'
+  );
   const [registerTab, setRegisterTab] = useState<RegisterTab>('customer');
   const [trackCode, setTrackCode] = useState('');
   const [attachedEstimate, setAttachedEstimate] = useState<BookingEstimate | null>(null);
@@ -164,6 +168,8 @@ export default function App() {
   );
 
   const handleCreateRequest = useCallback((newRequest: ServiceRequest) => {
+    // العميل من غير حساب يتحفظ على جهازه ويفتح على صفحته المرة الجاية
+    if (!auth.currentUser || auth.currentUser.isAnonymous) saveGuest(newRequest);
     setRequests((prev) => [newRequest, ...prev]);
   }, []);
 
@@ -259,6 +265,14 @@ export default function App() {
           onOpenRegister={openRegister}
           onOpenCalculator={() => navigate('calculator')}
           onOpenTrack={() => handleTrackOrder('')}
+        />
+      )}
+
+      {activeView === 'guest' && (
+        <GuestHomePage
+          onNewRequest={() => navigate('booking')}
+          onTrack={handleTrackOrder}
+          onHome={() => navigate('home')}
         />
       )}
 

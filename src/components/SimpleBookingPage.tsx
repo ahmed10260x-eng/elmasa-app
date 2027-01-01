@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { loadGuest } from '../services/guestProfile';
 import {
   ArrowRight,
   Calculator,
@@ -66,10 +67,10 @@ export function SimpleBookingPage({
   onOpenRequests,
 }: SimpleBookingPageProps) {
   const [serviceId, setServiceId] = useState(SERVICES[0].id);
-  const [customerName, setCustomerName] = useState(signedInCustomer?.name ?? '');
-  const [phone, setPhone] = useState(signedInCustomer?.phone ?? '');
-  const [area, setArea] = useState(signedInCustomer?.area || SERVICE_AREAS[0]);
-  const [address, setAddress] = useState(signedInCustomer?.address ?? '');
+  const [customerName, setCustomerName] = useState(signedInCustomer?.name ?? loadGuest()?.name ?? '');
+  const [phone, setPhone] = useState(signedInCustomer?.phone ?? loadGuest()?.phone ?? '');
+  const [area, setArea] = useState(signedInCustomer?.area || loadGuest()?.area || SERVICE_AREAS[0]);
+  const [address, setAddress] = useState(signedInCustomer?.address ?? loadGuest()?.address ?? '');
   const [preferredDate, setPreferredDate] = useState(getDateOffsetIso(0));
   const [preferredSlot, setPreferredSlot] = useState(TIME_SLOTS[4]);
   const [notes, setNotes] = useState('');
@@ -589,6 +590,7 @@ export function SimpleBookingPage({
                 </div>
               )}
 
+              <p className="text-xs text-[#5B626D]">بإرسال الطلب بتوافق إننا نتواصل معاك ونبعتلك عروض على رقمك، وتقدر توقفها في أي وقت.</p>
               <button
                 type="submit"
                 disabled={isSubmitting}
