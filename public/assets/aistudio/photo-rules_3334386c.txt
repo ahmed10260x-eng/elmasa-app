@@ -1,0 +1,12 @@
+match /technician_photos/{technicianId} {
+  allow get: if true;
+  allow create, update: if request.auth != null
+    && isApprovedTechnician(technicianId)
+    && get(/databases/$(database)/documents/technicians/$(technicianId)).data.authUid == request.auth.uid
+    && request.resource.data.keys().hasOnly(['photo', 'authUid', 'updatedAt'])
+    && request.resource.data.authUid == request.auth.uid
+    && request.resource.data.photo is string
+    && request.resource.data.photo.size() <= 400000
+    && request.resource.data.updatedAt == request.time;
+  allow delete: if isAdmin();
+}

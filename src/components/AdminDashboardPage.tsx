@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { SimpleBoard } from './SimpleBoard';
-import { isCounted } from '../data/services';
-import { AdminBids } from './AdminBids';
-import { AdminCustomers } from './AdminCustomers';
-import { ADMIN_MARK } from '../services/guestProfile';
-import { AdminAddRequest } from './AdminAddRequest';
-import { CustomerRating } from './CustomerRating';
+import { PricesAndWarrantyModal, WarrantyPrefill } from './PricesAndWarrantyModal';
+import { buildCustomerRatingWhatsAppUrl } from '../services/ratingLink';
 import {
   User,
   onAuthStateChanged,
@@ -15,6 +10,7 @@ import {
 } from 'firebase/auth';
 import {
   ArrowRight,
+  Bot,
   Calculator,
   Check,
   CheckCircle2,
@@ -56,7 +52,7 @@ import {
 import {
   AdminAccount,
   DEFAULT_COMMISSION_RATE,
-  techSplit,
+  extractBaseAndMarkup,
   GOVERNORATE_OPTIONS,
   GovernorateOption,
   MerchantReview,
@@ -95,7 +91,9 @@ import {
   fetchAllTechnicians,
   fetchBidsForOrder,
   fetchPublicMerchantReviews,
+  fetchStorefrontVisibility,
   reviewTechnicianPaymentProof,
+  saveStorefrontVisibility,
   subscribeAllPartnerInvoicesForAdmin,
   subscribeAllPartnerSalesForAdmin,
   subscribeAllServiceRequestsForAdmin,
@@ -109,15 +107,21 @@ import { FinanceTab } from './FinanceTab';
 import { AdminsTab } from './AdminsTab';
 import { PartnersTab } from './PartnersTab';
 import { CalculatorPricingTab } from './CalculatorPricingTab';
+import { AdminAIWhatsAppTab } from './AdminAIWhatsAppTab';
 import { EmailPasswordSetupBanner } from './EmailPasswordSetupBanner';
 import { ChangePasswordModal } from './ChangePasswordModal';
+import {
+  CustomerRatingRecord,
+  fetchCustomerRatings,
+  fetchTechnicianPhotosMap,
+} from '../services/techExtrasApi';
 
 interface AdminDashboardPageProps {
   onBack: () => void;
   onOpenTechnicianPortal: () => void;
 }
 
-type AdminTab = 'orders' | 'technicians' | 'partners' | 'finance' | 'admins' | 'calculator';
+type AdminTab = 'orders' | 'technicians' | 'partners' | 'finance' | 'ai_whatsapp' | 'admins' | 'calculator';
 type AdminOrderFilter = 'all' | RequestStatus;
 
 interface TechCredentialsBanner {
@@ -154,6 +158,10 @@ export function AdminDashboardPage({
   const [bidsByOrderRef, setBidsByOrderRef] = useState<Record<string, OrderBid[]>>({});
   const [syncingRatings, setSyncingRatings] = useState(false);
   const [reviews, setReviews] = useState<TechnicianReview[]>([]);
+  const [customerRatings, setCustomerRatings] = useState<CustomerRatingRecord[]>([]);
+  const [techPhotos, setTechPhotos] = useState<Record<string, string>>({});
+  const [storefrontVisible, setStorefrontVisible] = useState(true);
+  const [storefrontToggleBusy, setStorefrontToggleBusy] = useState(false);
   const [admins, setAdmins] = useState<AdminAccount[]>([]);
   const [loading, setLoading] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
@@ -164,6 +172,7 @@ export function AdminDashboardPage({
   const [confirmDeleteOrderId, setConfirmDeleteOrderId] = useState<string | null>(null);
   const [confirmDeleteTechId, setConfirmDeleteTechId] = useState<string | null>(null);
   const [contractTech, setContractTech] = useState<Technician | null>(null);
+  const [warrantyOrder, setWarrantyOrder] = useState<WarrantyPrefill | null>(null);
   const [previewProofImage, setPreviewProofImage] = useState<string | null>(null);
   const [proofAdminBusyId, setProofAdminBusyId] = useState<string | null>(null);
 
@@ -330,6 +339,20 @@ export function AdminDashboardPage({
       setAdmins(adminList);
       setMerchantReviews(mReviewList);
       setStoreOrders(sOrderList);
+
+      if (techList.length > 0) {
+        void fetchTechnicianPhotosMap(techList.map((t) => t.id)).then((map) =>
+          setTechPhotos(map)
+        );
+      }
+      if (canOrders || isSuperAdmin) {
+        void fetchCustomerRatings().then((list) => setCustomerRatings(list));
+      }
+      if (canPartners || isSuperAdmin) {
+        void fetchStorefrontVisibility().then((visible) =>
+          setStorefrontVisible(visible)
+        );
+      }
 
       if (canOrders && orderList.length > 0) {
         const openOrAssigned = orderList
@@ -528,7 +551,7 @@ export function AdminDashboardPage({
     setBusyId(order.id);
     setError(null);
     const rate = selectedTech.commissionRate ?? DEFAULT_COMMISSION_RATE;
-    const { appShare: share } = techSplit(bid.proposedPrice, rate);
+    const { appShare: share } = extractBaseAndMarkup(bid.proposedPrice, rate);
     try {
       await assignTechnicianToRequestInFirestore(
         order,
@@ -978,7 +1001,7 @@ export function AdminDashboardPage({
   const getStatusClass = (status: RequestStatus) => {
     if (status === 'completed') return 'text-[#047857]';
     if (status === 'assigned') return 'text-[#0369A1]';
-    if (status === 'confirmed') return 'text-[#0B57C2]';
+    if (status === 'confirmed') return 'text-[#0A58CA]';
     if (status === 'cancelled') return 'text-[#B91C1C]';
     return 'text-[#B45309]';
   };
@@ -1001,7 +1024,7 @@ export function AdminDashboardPage({
               <button
                 type="button"
                 onClick={() => setShowChangePassword(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#0B57C2] hover:bg-[#0B57C2]/8 border border-[#0B57C2]/25 bg-white rounded-lg cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#0A58CA] hover:bg-[#0A58CA]/8 border border-[#0A58CA]/25 bg-white rounded-lg cursor-pointer"
               >
                 <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>تغيير كلمة المرور</span>
@@ -1241,6 +1264,20 @@ export function AdminDashboardPage({
                         <span>المالية والنسب</span>
                       </button>
                     )}
+                    {(canOrders || isSuperAdmin) && (
+                      <button
+                        type="button"
+                        onClick={() => setTab('ai_whatsapp')}
+                        className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                          tab === 'ai_whatsapp'
+                            ? 'bg-white text-[#0B192C] shadow-sm'
+                            : 'text-[#526071] hover:text-[#0B192C]'
+                        }`}
+                      >
+                        <Bot className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>الـ AI وواتساب</span>
+                      </button>
+                    )}
                     {isSuperAdmin && (
                       <button
                         type="button"
@@ -1297,9 +1334,6 @@ export function AdminDashboardPage({
 
               {tab === 'orders' && canOrders && (
                 <div className="space-y-6">
-                  <AdminAddRequest technicians={technicians} />
-                  <AdminCustomers orders={orders} />
-                  <SimpleBoard orders={orders} technicians={technicians} />
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     <div className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E2E8F0]">
                       <div className="text-xs text-[#526071]">إجمالي الطلبات</div>
@@ -1321,7 +1355,7 @@ export function AdminDashboardPage({
                     </div>
                     <div className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E2E8F0]">
                       <div className="text-xs text-[#526071]">تم التنفيذ</div>
-                      <div className="font-display text-2xl font-extrabold text-[#0B57C2] tabular-nums mt-0.5">
+                      <div className="font-display text-2xl font-extrabold text-[#0A58CA] tabular-nums mt-0.5">
                         {stats.completed}
                       </div>
                     </div>
@@ -1434,12 +1468,6 @@ export function AdminDashboardPage({
                                   <p className="text-xs text-[#334155]">ملاحظات: {order.notes}</p>
                                 )}
 
-                                <CustomerRating requestId={order.id} phone={order.phone} />
-
-                                {order.preferredSlot.includes(ADMIN_MARK) && order.status === 'pending' && (
-                                  <AdminBids order={order} technicians={technicians} />
-                                )}
-
                                 {order.acceptedByTech && order.status !== 'cancelled' && (
                                   <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#047857] bg-[#ECFDF5] border border-[#A7F3D0] rounded-lg px-2.5 py-1">
                                     <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -1482,6 +1510,43 @@ export function AdminDashboardPage({
                                   <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
                                   <span>واتساب العميل</span>
                                 </a>
+
+                                {order.status === 'completed' && (
+                                  <>
+                                    <a
+                                      href={buildCustomerRatingWhatsAppUrl({
+                                        phone: order.phone,
+                                        customerName: order.customerName,
+                                        referenceCode: order.referenceCode,
+                                        serviceTitle: order.serviceTitle,
+                                        technicianName: order.assignedTechnicianName,
+                                      })}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-bold text-[#92400E] bg-[#FFFBEB] hover:bg-[#FEF3C7] border border-[#FDE68A] rounded-lg whitespace-nowrap"
+                                    >
+                                      <Star className="w-3.5 h-3.5 fill-[#B45309] text-[#B45309]" aria-hidden="true" />
+                                      <span>طلب تقييم واتساب</span>
+                                    </a>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setWarrantyOrder({
+                                          customerName: order.customerName,
+                                          customerPhone: order.phone,
+                                          referenceCode: order.referenceCode,
+                                          serviceTitle: order.serviceTitle,
+                                          technicianName: order.assignedTechnicianName,
+                                          date: order.preferredDate,
+                                        })
+                                      }
+                                      className="h-9 px-3 inline-flex items-center gap-1.5 text-xs font-bold text-[#0A58CA] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] rounded-lg whitespace-nowrap cursor-pointer"
+                                    >
+                                      <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                                      <span>شهادة ضمان</span>
+                                    </button>
+                                  </>
+                                )}
 
                                 <a
                                   href={`tel:${order.phone}`}
@@ -1592,7 +1657,7 @@ export function AdminDashboardPage({
                                   ? orderBids.find((b) => b.status === 'accepted')
                                   : undefined;
                               return (
-                                <div className="p-3.5 rounded-xl bg-[#F8FAFF] border border-[#D9E4F5] space-y-2">
+                                <div className="p-3.5 rounded-xl bg-[#F6F9FD] border border-[#D7E2EE] space-y-2">
                                   {legacyAcceptedBid && (
                                     <div className="p-2.5 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] flex flex-wrap items-center justify-between gap-2 text-xs text-[#92400E]">
                                       <span className="font-bold">
@@ -1608,7 +1673,7 @@ export function AdminDashboardPage({
                                       </button>
                                     </div>
                                   )}
-                                  <div className="text-xs font-extrabold text-[#0A1F4D]">
+                                  <div className="text-xs font-extrabold text-[#0B2545]">
                                     عروض أسعار الفنيين ({orderBids.length})
                                   </div>
                                   <div className="space-y-2">
@@ -1621,14 +1686,14 @@ export function AdminDashboardPage({
                                         order.commissionRate ??
                                         DEFAULT_COMMISSION_RATE;
                                       const { baseAmount: techNet, appShare: addedFee } =
-                                        techSplit(bid.proposedPrice, bidRate);
+                                        extractBaseAndMarkup(bid.proposedPrice, bidRate);
                                       return (
                                         <div
                                           key={bid.id}
-                                          className="flex flex-wrap items-center justify-between gap-2 bg-white border border-[#D9E4F5] rounded-lg px-3 py-2 text-xs"
+                                          className="flex flex-wrap items-center justify-between gap-2 bg-white border border-[#D7E2EE] rounded-lg px-3 py-2 text-xs"
                                         >
                                           <div className="space-y-0.5">
-                                            <div className="font-bold text-[#0A1F4D]">
+                                            <div className="font-bold text-[#0B2545]">
                                               {bid.technicianName}
                                               {bid.status === 'accepted' && (
                                                 <span className="text-[#047857] mr-2">
@@ -1637,14 +1702,14 @@ export function AdminDashboardPage({
                                               )}
                                             </div>
                                             {bid.message && (
-                                              <div className="text-[#5B626D]">{bid.message}</div>
+                                              <div className="text-[#4F637D]">{bid.message}</div>
                                             )}
                                           </div>
                                           <div className="flex flex-wrap items-center gap-2 shrink-0 tabular-nums">
-                                            <span className="font-extrabold text-[#0B57C2]">
+                                            <span className="font-extrabold text-[#0A58CA]">
                                               للعميل: {bid.proposedPrice.toLocaleString('ar-EG')} ج.م
                                             </span>
-                                            <span className="text-[#5B626D] font-semibold">
+                                            <span className="text-[#4F637D] font-semibold">
                                               (للفني: {techNet.toLocaleString('ar-EG')} ج.م)
                                             </span>
                                             <span className="text-[#B45309] font-semibold">
@@ -1655,7 +1720,7 @@ export function AdminDashboardPage({
                                               type="button"
                                               disabled={isBusy}
                                               onClick={() => void handleApproveBid(order, bid)}
-                                              className="h-8 px-3 text-xs font-bold text-white bg-[#0B57C2] hover:bg-[#0D2F62] rounded-lg cursor-pointer disabled:opacity-50"
+                                              className="h-8 px-3 text-xs font-bold text-white bg-[#0A58CA] hover:bg-[#084298] rounded-lg cursor-pointer disabled:opacity-50"
                                             >
                                               اعتماد وتوجيه ({bidRate}%)
                                             </button>
@@ -2019,16 +2084,31 @@ export function AdminDashboardPage({
                                     </>
                                   )}
                                 </div>
-                                <h3 className="font-display text-base font-bold text-[#0B192C]">
-                                  {tech.name}
-                                </h3>
-                                <p className="text-xs sm:text-sm text-[#526071]">
-                                  {tech.specialty} ·{' '}
-                                  <span className="tabular-nums" dir="ltr">
-                                    {tech.phone}
-                                  </span>
-                                  {tech.contractAccepted ? ' · موافق على العقد' : ''}
-                                </p>
+                                <div className="flex items-center gap-2.5">
+                                  {techPhotos[tech.id] ? (
+                                    <img
+                                      src={techPhotos[tech.id]}
+                                      alt={tech.name}
+                                      className="w-11 h-11 rounded-xl object-cover border border-[#CBD5E1] shrink-0"
+                                    />
+                                  ) : (
+                                    <div className="w-11 h-11 rounded-xl bg-[#0A58CA]/10 text-[#0A58CA] font-extrabold text-sm flex items-center justify-center shrink-0">
+                                      {tech.name.trim().slice(0, 1) || 'ف'}
+                                    </div>
+                                  )}
+                                  <div>
+                                    <h3 className="font-display text-base font-bold text-[#0B192C]">
+                                      {tech.name}
+                                    </h3>
+                                    <p className="text-xs sm:text-sm text-[#526071]">
+                                      {tech.specialty} ·{' '}
+                                      <span className="tabular-nums" dir="ltr">
+                                        {tech.phone}
+                                      </span>
+                                      {tech.contractAccepted ? ' · موافق على العقد' : ''}
+                                    </p>
+                                  </div>
+                                </div>
                               </div>
 
                               <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -2192,7 +2272,7 @@ export function AdminDashboardPage({
                           type="button"
                           disabled={syncingRatings}
                           onClick={() => void handleSyncRatings()}
-                          className="h-8 px-3 text-xs font-bold text-[#0B57C2] bg-[#0B57C2]/8 border border-[#0B57C2]/25 rounded-lg cursor-pointer disabled:opacity-50"
+                          className="h-8 px-3 text-xs font-bold text-[#0A58CA] bg-[#0A58CA]/8 border border-[#0A58CA]/25 rounded-lg cursor-pointer disabled:opacity-50"
                         >
                           {syncingRatings ? 'جاري التحديث...' : 'تحديث متوسط تقييم الفنيين'}
                         </button>
@@ -2238,16 +2318,41 @@ export function AdminDashboardPage({
                   onPartnerSalesChanged={setPartnerSales}
                   onPartnerInvoicesChanged={setPartnerInvoices}
                   onStoreOrdersChanged={setStoreOrders}
+                  storefrontVisible={storefrontVisible}
+                  storefrontToggleBusy={storefrontToggleBusy}
+                  onToggleStorefront={async (nextVisible) => {
+                    setStorefrontToggleBusy(true);
+                    setError(null);
+                    try {
+                      const saved = await saveStorefrontVisibility(nextVisible);
+                      setStorefrontVisible(saved);
+                    } catch {
+                      setError('تعذر تحديث حالة ظهور المعارض للعملاء حالياً.');
+                    } finally {
+                      setStorefrontToggleBusy(false);
+                    }
+                  }}
                 />
               )}
 
               {tab === 'finance' && canFinance && (
                 <FinanceTab
-                  orders={orders.filter(isCounted)}
+                  orders={orders}
                   technicians={technicians}
-                  partnerSales={partnerSales.filter(isCounted)}
-                  storeOrders={storeOrders.filter(isCounted)}
+                  partnerSales={partnerSales}
+                  storeOrders={storeOrders}
                   onOrderFinancialUpdated={handleOrderFinancialUpdated}
+                />
+              )}
+
+              {tab === 'ai_whatsapp' && (canOrders || isSuperAdmin) && (
+                <AdminAIWhatsAppTab
+                  orders={orders}
+                  customerRatings={customerRatings}
+                  onOrderCreated={(newOrder) =>
+                    setOrders((prev) => [newOrder, ...prev])
+                  }
+                  onOpenOrdersTab={() => setTab('orders')}
                 />
               )}
 
@@ -2312,6 +2417,12 @@ export function AdminDashboardPage({
       <ChangePasswordModal
         isOpen={showChangePassword}
         onClose={() => setShowChangePassword(false)}
+      />
+      <PricesAndWarrantyModal
+        isOpen={warrantyOrder !== null}
+        initialTab="certificate"
+        initialWarranty={warrantyOrder}
+        onClose={() => setWarrantyOrder(null)}
       />
     </main>
   );

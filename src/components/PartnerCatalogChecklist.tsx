@@ -25,10 +25,7 @@ import {
   BatchUpsertMerchantProductItem,
   batchUpsertMerchantProducts,
   createMerchantProduct,
-  updateMerchantProduct,
 } from '../services/requestsApi';
-
-import { ProductEdit, ProductEditPanel } from './ProductEditPanel';
 
 interface PartnerCatalogChecklistProps {
   partner: Partner;
@@ -80,7 +77,6 @@ export function PartnerCatalogChecklist({
   onProductsChanged,
 }: PartnerCatalogChecklistProps) {
   const [search, setSearch] = useState('');
-  const [editingKey, setEditingKey] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<'all' | ProductCategory>('all');
   const [viewFilter, setViewFilter] = useState<'all' | 'available' | 'modified'>('all');
 
@@ -113,11 +109,7 @@ export function PartnerCatalogChecklist({
 
     const matchedIds = new Set<string>();
     const templateRows: DisplayRow[] = PLUMBING_CATALOG_TEMPLATES.map((tpl) => {
-      // الصنف المعدّل اسمه يفضل مربوط بمكانه في القائمة
-      const byTitle = byNormalized.get(normalizeCatalogTitle(tpl.title));
-      const match =
-        products.find((p) => p.catalogKey === tpl.id) ??
-        (byTitle && !byTitle.catalogKey ? byTitle : undefined);
+      const match = byNormalized.get(normalizeCatalogTitle(tpl.title));
       if (match) matchedIds.add(match.id);
       return {
         key: tpl.id,
@@ -197,7 +189,7 @@ export function PartnerCatalogChecklist({
       if (viewFilter === 'available' && !draft?.available) return false;
       if (viewFilter === 'modified' && !isRowDirty(row)) return false;
       if (q) {
-        const hay = normalizeCatalogTitle(`${row.title} ${row.category} ${row.unit} ${row.existingProduct?.brand ?? ''}`);
+        const hay = normalizeCatalogTitle(`${row.title} ${row.category} ${row.unit}`);
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -223,84 +215,6 @@ export function PartnerCatalogChecklist({
         ...patch,
       },
     }));
-  };
-
-  const handleEditItem = async (row: DisplayRow, edit: ProductEdit) => {
-    const old = row.existingProduct;
-    const catalogKey = row.isCustomExisting ? old?.catalogKey : row.key;
-    if (old) {
-      const patch = {
-        category: old.category,
-        title: edit.title,
-        description: old.description,
-        brand: edit.brand,
-        catalogKey,
-        unit: old.unit,
-        price: old.price,
-        available: old.available,
-        imageData: edit.imageData,
-      };
-      await updateMerchantProduct(old.id, patch);
-      onProductsChanged(
-        products.map((p) =>
-          p.id === old.id
-            ? {
-                ...p,
-                title: edit.title,
-                brand: edit.brand || undefined,
-                catalogKey,
-                imageData: edit.imageData === undefined ? p.imageData : (edit.imageData ?? undefined),
-              }
-            : p
-        )
-      );
-      return;
-    }
-    const draft = drafts[row.key];
-    const net = Number(draft?.netPrice) || 0;
-    if (net <= 0) throw new Error('NEED_PRICE');
-    const qty = draft?.quantity.trim();
-    const created = await createMerchantProduct({
-      partner,
-      category: row.category,
-      title: edit.title,
-      description: '',
-      brand: edit.brand,
-      catalogKey,
-      unit: row.unit,
-      price: calculateCustomerPriceWithMarkup(net, partner.commissionRate),
-      stockQuantity: qty ? Math.max(0, Math.min(100000, Math.round(Number(qty) || 0))) : undefined,
-      imageData: edit.imageData ?? undefined,
-      available: draft?.available ?? true,
-    });
-    onProductsChanged([created, ...products]);
-  };
-
-  // نفس الصنف بماركة تانية: نسخة جديدة بسعرها الخاص، ومخفية لحد ما تراجع سعرها
-  const handleCopyForBrand = async (row: DisplayRow) => {
-    const old = row.existingProduct;
-    if (!old) return;
-    const brand = window.prompt(`اكتب ماركة النسخة الجديدة من «${old.title}»`)?.trim();
-    if (!brand) return;
-    setSaveError(null);
-    try {
-      const base = (old.catalogKey || (row.isCustomExisting ? '' : row.key)).split('~')[0];
-      const created = await createMerchantProduct({
-        partner,
-        category: old.category,
-        title: old.title,
-        description: '',
-        brand,
-        catalogKey: base ? `${base}~${Date.now().toString(36)}` : undefined,
-        unit: old.unit,
-        price: old.price,
-        available: false,
-      });
-      onProductsChanged([created, ...products]);
-      setSaveSuccess(`اتضافت نسخة «${brand}». هتلاقيها في آخر القائمة: عدّل سعرها وعلّم متوفر.`);
-    } catch {
-      setSaveError('تعذر إضافة النسخة. حاول مرة أخرى.');
-    }
   };
 
   const handleSaveAll = async () => {
@@ -500,14 +414,14 @@ export function PartnerCatalogChecklist({
   return (
     <div className="space-y-4">
       {/* Intro & Quick Action */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-[#F8FAFF] border border-[#D9E4F5] space-y-3">
+      <div className="p-4 sm:p-5 rounded-2xl bg-[#F6F9FD] border border-[#D7E2EE] space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
-            <h2 className="text-base font-extrabold text-[#0A1F4D] inline-flex items-center gap-2">
-              <ClipboardList className="w-5 h-5 text-[#0B57C2]" />
+            <h2 className="text-base font-extrabold text-[#0B2545] inline-flex items-center gap-2">
+              <ClipboardList className="w-5 h-5 text-[#0A58CA]" />
               قائمة البضاعة الجاهزة (إدخال سريع)
             </h2>
-            <p className="text-xs text-[#5B626D] leading-relaxed">
+            <p className="text-xs text-[#4F637D] leading-relaxed">
               علّم على الأصناف الموجودة عندك بـ <strong>«متوفر»</strong>، واكتب{' '}
               <strong>الكمية</strong> و<strong>سعرك الصافي</strong> فقط — وتُضاف نسبة التطبيق (
               {partner.commissionRate}%) تلقائياً فوق سعرك للعميل دون أي خصم منك.
@@ -519,7 +433,7 @@ export function PartnerCatalogChecklist({
               setShowCustomForm((v) => !v);
               setCustomError(null);
             }}
-            className="h-9 px-3.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border border-[#0B57C2]/40 text-[#0B57C2] bg-white hover:bg-[#0B57C2]/5 cursor-pointer whitespace-nowrap"
+            className="h-9 px-3.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border border-[#0A58CA]/40 text-[#0A58CA] bg-white hover:bg-[#0A58CA]/5 cursor-pointer whitespace-nowrap"
           >
             {showCustomForm ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
             <span>{showCustomForm ? 'إغلاق الإضافة السريعة' : 'إضافة صنف مش في القائمة'}</span>
@@ -530,9 +444,9 @@ export function PartnerCatalogChecklist({
         {showCustomForm && (
           <form
             onSubmit={(e) => void handleAddCustomItem(e)}
-            className="p-4 rounded-xl bg-white border border-[#0B57C2]/30 space-y-3"
+            className="p-4 rounded-xl bg-white border border-[#0A58CA]/30 space-y-3"
           >
-            <div className="text-xs font-extrabold text-[#0A1F4D]">
+            <div className="text-xs font-extrabold text-[#0B2545]">
               إضافة صنف جديد غير موجود بالقائمة
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
@@ -542,12 +456,12 @@ export function PartnerCatalogChecklist({
                 value={customTitle}
                 onChange={(e) => setCustomTitle(e.target.value)}
                 placeholder="اسم الصنف (مثال: كرنك بولي ¾)"
-                className="h-10 px-3 bg-[#F8FAFF] border border-[#D9E4F5] rounded-lg text-sm lg:col-span-2"
+                className="h-10 px-3 bg-[#F6F9FD] border border-[#D7E2EE] rounded-lg text-sm lg:col-span-2"
               />
               <select
                 value={customCategory}
                 onChange={(e) => setCustomCategory(e.target.value as ProductCategory)}
-                className="h-10 px-3 bg-[#F8FAFF] border border-[#D9E4F5] rounded-lg text-sm"
+                className="h-10 px-3 bg-[#F6F9FD] border border-[#D7E2EE] rounded-lg text-sm"
               >
                 {PRODUCT_CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>
@@ -558,7 +472,7 @@ export function PartnerCatalogChecklist({
               <select
                 value={customUnit}
                 onChange={(e) => setCustomUnit(e.target.value)}
-                className="h-10 px-3 bg-[#F8FAFF] border border-[#D9E4F5] rounded-lg text-sm"
+                className="h-10 px-3 bg-[#F6F9FD] border border-[#D7E2EE] rounded-lg text-sm"
               >
                 {PRODUCT_UNITS.map((u) => (
                   <option key={u} value={u}>
@@ -573,7 +487,7 @@ export function PartnerCatalogChecklist({
                 value={customQty}
                 onChange={(e) => setCustomQty(e.target.value)}
                 placeholder="الكمية"
-                className="h-10 px-3 bg-[#F8FAFF] border border-[#D9E4F5] rounded-lg text-sm tabular-nums"
+                className="h-10 px-3 bg-[#F6F9FD] border border-[#D7E2EE] rounded-lg text-sm tabular-nums"
               />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -585,12 +499,12 @@ export function PartnerCatalogChecklist({
                   value={customNetPrice}
                   onChange={(e) => setCustomNetPrice(e.target.value)}
                   placeholder="السعر الصافي (ج.م)"
-                  className="h-10 w-44 px-3 bg-[#F8FAFF] border border-[#D9E4F5] rounded-lg text-sm tabular-nums"
+                  className="h-10 w-44 px-3 bg-[#F6F9FD] border border-[#D7E2EE] rounded-lg text-sm tabular-nums"
                 />
                 {Number(customNetPrice) > 0 && (
-                  <span className="text-xs text-[#5B626D] tabular-nums">
+                  <span className="text-xs text-[#4F637D] tabular-nums">
                     للعميل:{' '}
-                    <strong className="text-[#0A1F4D]">
+                    <strong className="text-[#0B2545]">
                       {calculateCustomerPriceWithMarkup(
                         Number(customNetPrice),
                         partner.commissionRate
@@ -599,12 +513,12 @@ export function PartnerCatalogChecklist({
                     </strong>
                   </span>
                 )}
-                <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0A1F4D] cursor-pointer">
+                <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0B2545] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={customAvailable}
                     onChange={(e) => setCustomAvailable(e.target.checked)}
-                    className="accent-[#0B57C2] w-4 h-4"
+                    className="accent-[#0A58CA] w-4 h-4"
                   />
                   متوفر
                 </label>
@@ -612,7 +526,7 @@ export function PartnerCatalogChecklist({
               <button
                 type="submit"
                 disabled={customBusy}
-                className="h-9 px-4 rounded-lg bg-[#0B57C2] hover:bg-[#0D2F62] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                className="h-9 px-4 rounded-lg bg-[#0A58CA] hover:bg-[#084298] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
                 {customBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>إضافة وحفظ الصنف</span>
@@ -629,13 +543,13 @@ export function PartnerCatalogChecklist({
         {/* Search & Filters */}
         <div className="flex flex-col sm:flex-row gap-2.5">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-[#5B626D] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#4F637D] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="ابحث عن صنف (ماسورة، خلاط، محبس، سخان...)"
-              className="w-full h-10 pr-9 pl-3 bg-white border border-[#D9E4F5] rounded-lg text-sm"
+              className="w-full h-10 pr-9 pl-3 bg-white border border-[#D7E2EE] rounded-lg text-sm"
             />
           </div>
           <div className="flex items-center gap-1.5">
@@ -652,8 +566,8 @@ export function PartnerCatalogChecklist({
                 onClick={() => setViewFilter(opt.id)}
                 className={`h-10 px-3 rounded-lg text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
                   viewFilter === opt.id
-                    ? 'bg-[#0A1F4D] text-white border-[#0A1F4D]'
-                    : 'bg-white text-[#5B626D] border-[#D9E4F5] hover:text-[#0A1F4D]'
+                    ? 'bg-[#0B2545] text-white border-[#0B2545]'
+                    : 'bg-white text-[#4F637D] border-[#D7E2EE] hover:text-[#0B2545]'
                 }`}
               >
                 {opt.label}
@@ -669,8 +583,8 @@ export function PartnerCatalogChecklist({
             onClick={() => setCategoryFilter('all')}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer border ${
               categoryFilter === 'all'
-                ? 'bg-[#0B57C2] text-white border-[#0B57C2]'
-                : 'bg-white text-[#5B626D] border-[#D9E4F5] hover:text-[#0A1F4D]'
+                ? 'bg-[#0A58CA] text-white border-[#0A58CA]'
+                : 'bg-white text-[#4F637D] border-[#D7E2EE] hover:text-[#0B2545]'
             }`}
           >
             كل الأقسام
@@ -682,8 +596,8 @@ export function PartnerCatalogChecklist({
               onClick={() => setCategoryFilter(cat)}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer border ${
                 categoryFilter === cat
-                  ? 'bg-[#0B57C2] text-white border-[#0B57C2]'
-                  : 'bg-white text-[#5B626D] border-[#D9E4F5] hover:text-[#0A1F4D]'
+                  ? 'bg-[#0A58CA] text-white border-[#0A58CA]'
+                  : 'bg-white text-[#4F637D] border-[#D7E2EE] hover:text-[#0B2545]'
               }`}
             >
               {cat}
@@ -709,8 +623,8 @@ export function PartnerCatalogChecklist({
       )}
 
       {/* Checklist header (desktop) */}
-      <div className="border border-[#D9E4F5] rounded-2xl bg-white overflow-hidden">
-        <div className="hidden md:grid md:grid-cols-[90px_1fr_130px_185px] gap-3 items-center px-4 py-2.5 bg-[#F1F6FD] text-[11px] font-extrabold text-[#5B626D]">
+      <div className="border border-[#D7E2EE] rounded-2xl bg-white overflow-hidden">
+        <div className="hidden md:grid md:grid-cols-[90px_1fr_130px_185px] gap-3 items-center px-4 py-2.5 bg-[#EEF4FB] text-[11px] font-extrabold text-[#4F637D]">
           <span>متوفر؟</span>
           <span>اسم الصنف / القسم / الوحدة</span>
           <span>الكمية المتاحة</span>
@@ -719,7 +633,7 @@ export function PartnerCatalogChecklist({
 
         {filteredRows.length === 0 ? (
           <div className="py-10 px-4 text-center space-y-3">
-            <p className="text-sm text-[#5B626D]">
+            <p className="text-sm text-[#4F637D]">
               لا توجد أصناف مطابقة للبحث الحالي.
             </p>
             <button
@@ -728,14 +642,14 @@ export function PartnerCatalogChecklist({
                 setCustomTitle(search.trim());
                 setShowCustomForm(true);
               }}
-              className="h-9 px-4 rounded-xl bg-[#0B57C2] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-4 rounded-xl bg-[#0A58CA] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>إضافة «{search.trim() || 'صنف جديد'}» كصنف خاص</span>
             </button>
           </div>
         ) : (
-          <div className="divide-y divide-[#F1EEE6]">
+          <div className="divide-y divide-[#E6EEF7]">
             {filteredRows.map((row) => {
               const draft = drafts[row.key] ?? {
                 available: false,
@@ -774,8 +688,8 @@ export function PartnerCatalogChecklist({
                       }
                       className={`h-9 px-3 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                         draft.available
-                          ? 'bg-[#0B57C2] text-white border-[#0B57C2]'
-                          : 'bg-white text-[#5B626D] border-[#D8D2C5] hover:border-[#0B57C2]'
+                          ? 'bg-[#0A58CA] text-white border-[#0A58CA]'
+                          : 'bg-white text-[#4F637D] border-[#D8D2C5] hover:border-[#0A58CA]'
                       }`}
                     >
                       <Check
@@ -803,31 +717,10 @@ export function PartnerCatalogChecklist({
 
                   {/* Product Title & Meta */}
                   <div className="min-w-0 space-y-0.5">
-                    <div className="text-sm font-bold text-[#0A1F4D] leading-snug">
+                    <div className="text-sm font-bold text-[#0B2545] leading-snug">
                       {row.title}
-                      <button
-                        type="button"
-                        onClick={() => setEditingKey(row.key)}
-                        className="mr-2 text-xs text-[#0B57C2] underline cursor-pointer"
-                      >
-                        الماركة والاسم والصورة
-                      </button>
-                      {row.existingProduct && (
-                        <button
-                          type="button"
-                          onClick={() => void handleCopyForBrand(row)}
-                          className="mr-2 text-xs text-[#0B57C2] underline cursor-pointer"
-                        >
-                          + ماركة تانية
-                        </button>
-                      )}
                     </div>
-                    {row.existingProduct?.brand && (
-                      <div className="text-[11px] font-bold text-[#0B57C2]">
-                        الصنع: {row.existingProduct.brand}
-                      </div>
-                    )}
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#5B626D]">
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#4F637D]">
                       <span>{row.category}</span>
                       <span>·</span>
                       <span>الوحدة: {row.unit}</span>
@@ -850,7 +743,7 @@ export function PartnerCatalogChecklist({
                   {/* Quantity & Price inputs */}
                   <div className="grid grid-cols-2 md:contents gap-2">
                     <div className="space-y-0.5">
-                      <label className="text-[10px] font-bold text-[#5B626D] md:hidden block">
+                      <label className="text-[10px] font-bold text-[#4F637D] md:hidden block">
                         الكمية ({row.unit})
                       </label>
                       <input
@@ -867,12 +760,12 @@ export function PartnerCatalogChecklist({
                         }}
                         placeholder="العدد"
                         aria-label={`كمية ${row.title}`}
-                        className="w-full h-9 px-2.5 bg-white border border-[#D9E4F5] rounded-lg text-sm tabular-nums"
+                        className="w-full h-9 px-2.5 bg-white border border-[#D7E2EE] rounded-lg text-sm tabular-nums"
                       />
                     </div>
 
                     <div className="space-y-0.5">
-                      <label className="text-[10px] font-bold text-[#5B626D] md:hidden block">
+                      <label className="text-[10px] font-bold text-[#4F637D] md:hidden block">
                         السعر الصافي (ج.م)
                       </label>
                       <input
@@ -890,7 +783,7 @@ export function PartnerCatalogChecklist({
                         placeholder="سعرك الصافي"
                         aria-label={`سعر ${row.title}`}
                         className={`w-full h-9 px-2.5 bg-white rounded-lg text-sm tabular-nums border ${
-                          invalid ? 'border-[#DC2626]' : 'border-[#D9E4F5]'
+                          invalid ? 'border-[#DC2626]' : 'border-[#D7E2EE]'
                         }`}
                       />
                       {invalid ? (
@@ -898,22 +791,12 @@ export function PartnerCatalogChecklist({
                           أدخل السعر الصافي أولاً
                         </div>
                       ) : customerPrice > 0 ? (
-                        <div className="text-[10px] font-semibold text-[#0B57C2] tabular-nums">
+                        <div className="text-[10px] font-semibold text-[#0A58CA] tabular-nums">
                           للعميل: {customerPrice.toLocaleString('ar-EG')} ج.م
                         </div>
                       ) : null}
                     </div>
                   </div>
-
-                  {editingKey === row.key && (
-                    <ProductEditPanel
-                      title={row.title}
-                      brand={row.existingProduct?.brand}
-                      image={row.existingProduct?.imageData}
-                      onSave={(edit) => handleEditItem(row, edit)}
-                      onClose={() => setEditingKey(null)}
-                    />
-                  )}
                 </div>
               );
             })}
@@ -922,8 +805,8 @@ export function PartnerCatalogChecklist({
       </div>
 
       {/* Bottom Save Bar */}
-      <div className="sticky bottom-3 z-20 p-3.5 sm:p-4 rounded-2xl bg-white/95 backdrop-blur border border-[#D8D2C5] shadow-[0_10px_30px_rgba(10, 31, 77,0.12)] flex flex-wrap items-center justify-between gap-3">
-        <div className="text-xs sm:text-sm text-[#0A1F4D] tabular-nums">
+      <div className="sticky bottom-3 z-20 p-3.5 sm:p-4 rounded-2xl bg-white/95 backdrop-blur border border-[#D8D2C5] shadow-[0_10px_30px_rgba(15,42,46,0.12)] flex flex-wrap items-center justify-between gap-3">
+        <div className="text-xs sm:text-sm text-[#0B2545] tabular-nums">
           <strong>{availableCount}</strong> صنف محدد كمتوفر
           {dirtyRows.length > 0 && (
             <span className="text-[#B45309] font-bold mr-2">
@@ -938,7 +821,7 @@ export function PartnerCatalogChecklist({
               setShowCustomForm(true);
               setCustomError(null);
             }}
-            className="h-10 px-3.5 rounded-xl border border-[#D9E4F5] bg-[#F8FAFF] text-xs font-bold text-[#0A1F4D] hover:border-[#0B57C2] cursor-pointer whitespace-nowrap"
+            className="h-10 px-3.5 rounded-xl border border-[#D7E2EE] bg-[#F6F9FD] text-xs font-bold text-[#0B2545] hover:border-[#0A58CA] cursor-pointer whitespace-nowrap"
           >
             + صنف غير موجود
           </button>
@@ -946,7 +829,7 @@ export function PartnerCatalogChecklist({
             type="button"
             disabled={saving || dirtyRows.length === 0}
             onClick={() => void handleSaveAll()}
-            className="h-10 px-5 rounded-xl bg-[#0B57C2] hover:bg-[#0D2F62] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            className="h-10 px-5 rounded-xl bg-[#0A58CA] hover:bg-[#084298] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50 whitespace-nowrap"
           >
             {saving && <Loader2 className="w-4 h-4 animate-spin" />}
             <span>

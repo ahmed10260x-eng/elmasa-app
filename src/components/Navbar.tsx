@@ -15,6 +15,7 @@ interface NavbarProps {
   currentRole: ResolvedUserRole | null;
   onNavigate: (view: AppView) => void;
   onOpenMyPortal: () => void;
+  showStorefront?: boolean;
 }
 
 export function Navbar({
@@ -22,6 +23,7 @@ export function Navbar({
   currentRole,
   onNavigate,
   onOpenMyPortal,
+  showStorefront = true,
 }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -38,8 +40,8 @@ export function Navbar({
   const linkClass = (isActive: boolean) =>
     `inline-flex items-center py-1 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
       isActive
-        ? 'text-[#0A1F4D] underline underline-offset-8 decoration-[#0B57C2] decoration-2'
-        : 'text-[#525963] hover:text-[#0A1F4D]'
+        ? 'text-[#0B2545] underline underline-offset-8 decoration-[#0A58CA] decoration-2'
+        : 'text-[#475B75] hover:text-[#0B2545]'
     }`;
 
   const roleLabel =
@@ -54,7 +56,7 @@ export function Navbar({
             : 'تسجيل الدخول';
 
   return (
-    <header className="no-print sticky top-0 z-40 bg-[#F8FAFF]/90 backdrop-blur-md border-b border-[#D6E2F4]">
+    <header className="no-print sticky top-0 z-40 bg-[#F6F9FD]/90 backdrop-blur-md border-b border-[#CFDAE8]">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-6">
         <button
           type="button"
@@ -76,13 +78,15 @@ export function Navbar({
             الرئيسية
           </button>
 
-          <button
-            type="button"
-            onClick={() => go('store')}
-            className={linkClass(activeView === 'store')}
-          >
-            معرض التجار
-          </button>
+          {showStorefront && (
+            <button
+              type="button"
+              onClick={() => go('store')}
+              className={linkClass(activeView === 'store')}
+            >
+              معرض التجار
+            </button>
+          )}
 
           <button
             type="button"
@@ -113,7 +117,7 @@ export function Navbar({
           <button
             type="button"
             onClick={currentRole ? goPortal : () => go('login')}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#0A1F4D] hover:bg-[#0A2F73] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#0B2545] hover:bg-[#0C3473] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             {currentRole ? (
               <UserCircle2 className="w-4 h-4" aria-hidden="true" />
@@ -129,7 +133,7 @@ export function Navbar({
             type="button"
             aria-label={currentRole ? roleLabel : 'تسجيل الدخول'}
             onClick={currentRole ? goPortal : () => go('login')}
-            className="inline-flex items-center justify-center px-3 h-9 text-xs font-semibold text-white bg-[#0A1F4D] rounded-lg cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center justify-center px-3 h-9 text-xs font-semibold text-white bg-[#0B2545] rounded-lg cursor-pointer whitespace-nowrap"
           >
             {currentRole ? roleLabel : 'دخول'}
           </button>
@@ -138,7 +142,7 @@ export function Navbar({
             aria-label={mobileOpen ? 'إغلاق القائمة' : 'فتح القائمة'}
             aria-expanded={mobileOpen}
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="inline-flex items-center justify-center w-10 h-10 rounded-lg text-[#0A1F4D] hover:bg-[#EAE7DF] transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center w-10 h-10 rounded-lg text-[#0B2545] hover:bg-[#EAE7DF] transition-colors cursor-pointer"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -146,11 +150,13 @@ export function Navbar({
       </div>
 
       {mobileOpen && (
-        <div className="md:hidden border-t border-[#D6E2F4] bg-[#F8FAFF] px-4 py-3 space-y-1 shadow-lg">
+        <div className="md:hidden border-t border-[#CFDAE8] bg-[#F6F9FD] px-4 py-3 space-y-1 shadow-lg">
           {(
             [
               { id: 'home', label: 'الرئيسية' },
-              { id: 'store', label: 'معرض التجار والأصناف' },
+              ...(showStorefront
+                ? [{ id: 'store' as AppView, label: 'معرض التجار والأصناف' }]
+                : []),
               { id: 'booking', label: 'طلب خدمة بدون تسجيل' },
               { id: 'calculator', label: 'حاسبة التأسيس والتشطيب' },
               { id: 'track', label: 'متابعة الطلب والعروض والتقييم' },
@@ -163,8 +169,8 @@ export function Navbar({
               onClick={() => go(item.id)}
               className={`w-full text-right px-3 py-3 text-base font-medium rounded-lg cursor-pointer ${
                 activeView === item.id
-                  ? 'bg-[#CCDFFB] text-[#0B3580]'
-                  : 'text-[#0A1F4D] hover:bg-[#EFECE4]'
+                  ? 'bg-[#DBEAFE] text-[#0D3B82]'
+                  : 'text-[#0B2545] hover:bg-[#EFECE4]'
               }`}
             >
               {item.label}

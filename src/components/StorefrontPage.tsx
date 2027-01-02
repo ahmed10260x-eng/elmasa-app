@@ -86,8 +86,6 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
   const [governorateFilter, setGovernorateFilter] = useState<'all' | 'الغربية' | 'الدقهلية'>('all');
   const [shopFilter, setShopFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
-  const [brandFilter, setBrandFilter] = useState('');
-  const brands = [...new Set(products.map((p) => p.brand).filter(Boolean))] as string[];
 
   const [cart, setCart] = useState<StoreCartItem[]>(() => loadStoredCart());
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
@@ -181,7 +179,6 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
   const filteredProducts = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return products.filter((p) => {
-      if (brandFilter && p.brand !== brandFilter) return false;
       if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
       if (
         governorateFilter !== 'all' &&
@@ -195,12 +192,11 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
       return (
         p.title.toLowerCase().includes(q) ||
         p.description.toLowerCase().includes(q) ||
-        (p.brand ?? '').toLowerCase().includes(q) ||
         p.shopName.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q)
       );
     });
-  }, [products, categoryFilter, governorateFilter, shopFilter, searchTerm, brandFilter]);
+  }, [products, categoryFilter, governorateFilter, shopFilter, searchTerm]);
 
   const cartQtyMap = useMemo(() => {
     const map = new Map<string, number>();
@@ -265,16 +261,16 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
           <button
             type="button"
             onClick={onBackHome}
-            className="w-10 h-10 rounded-xl bg-white border border-[#D9E4F5] text-[#0A1F4D] hover:border-[#0B57C2] transition-colors flex items-center justify-center shrink-0 cursor-pointer"
+            className="w-10 h-10 rounded-xl bg-white border border-[#D7E2EE] text-[#0B2545] hover:border-[#0A58CA] transition-colors flex items-center justify-center shrink-0 cursor-pointer"
             aria-label="العودة للرئيسية"
           >
             <ArrowRight className="w-5 h-5" />
           </button>
           <div>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-[#0A1F4D]">
+            <h1 className="text-xl sm:text-2xl font-extrabold text-[#0B2545]">
               معرض التجار والأصناف
             </h1>
-            <p className="text-xs sm:text-sm text-[#5B626D]">
+            <p className="text-xs sm:text-sm text-[#4F637D]">
               كوّن فاتورة طلباتك مباشرة من المعارض المعتمدة وادفع عند الاستلام أو فودافون كاش / إنستاباي
             </p>
           </div>
@@ -291,12 +287,12 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
           <button
             type="button"
             onClick={() => setInvoiceModalOpen(true)}
-            className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-[#0B57C2] hover:bg-[#0D2F62] text-white text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-[#0A58CA] hover:bg-[#084298] text-white text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
           >
             <FileText className="w-4 h-4" />
             <span>الفاتورة</span>
             {cart.length > 0 && (
-              <span className="bg-white text-[#0B57C2] rounded-md px-1.5 py-0.5 text-[11px] font-extrabold tabular-nums">
+              <span className="bg-white text-[#0A58CA] rounded-md px-1.5 py-0.5 text-[11px] font-extrabold tabular-nums">
                 {cart.length}
               </span>
             )}
@@ -304,25 +300,25 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
           <button
             type="button"
             onClick={onMerchantLogin}
-            className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-white border border-[#D9E4F5] text-[#0A1F4D] text-xs sm:text-sm font-bold hover:border-[#0B57C2] hover:text-[#0B57C2] transition-colors whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-white border border-[#D7E2EE] text-[#0B2545] text-xs sm:text-sm font-bold hover:border-[#0A58CA] hover:text-[#0A58CA] transition-colors whitespace-nowrap cursor-pointer"
           >
-            <Store className="w-4 h-4 text-[#0B57C2]" />
+            <Store className="w-4 h-4 text-[#0A58CA]" />
             بوابة التجار
           </button>
         </div>
       </div>
 
       {/* Filters */}
-      <div className="bg-white border border-[#D9E4F5] rounded-2xl p-4 mb-6 space-y-3 shadow-xs">
+      <div className="bg-white border border-[#D7E2EE] rounded-2xl p-4 mb-6 space-y-3 shadow-xs">
         <div className="grid grid-cols-1 md:grid-cols-[1fr_170px_210px] gap-3">
           <div className="relative min-w-0">
-            <Search className="w-4 h-4 text-[#5B626D] absolute right-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#4F637D] absolute right-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="ابحث عن صنف، خلاط، طقم صحي، أو اسم معرض..."
-              className="w-full min-w-0 h-11 pr-10 pl-3 rounded-xl border border-[#D9E4F5] bg-[#F8FAFF] text-sm text-[#0A1F4D] focus:outline-none focus:border-[#0B57C2]"
+              className="w-full min-w-0 h-11 pr-10 pl-3 rounded-xl border border-[#D7E2EE] bg-[#F6F9FD] text-sm text-[#0B2545] focus:outline-none focus:border-[#0A58CA]"
             />
           </div>
           <select
@@ -331,7 +327,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
             onChange={(e) =>
               setGovernorateFilter(e.target.value as 'all' | 'الغربية' | 'الدقهلية')
             }
-            className="w-full min-w-0 h-11 px-3 rounded-xl border border-[#D9E4F5] bg-[#F8FAFF] text-sm text-[#0A1F4D] focus:outline-none focus:border-[#0B57C2]"
+            className="w-full min-w-0 h-11 px-3 rounded-xl border border-[#D7E2EE] bg-[#F6F9FD] text-sm text-[#0B2545] focus:outline-none focus:border-[#0A58CA]"
           >
             <option value="all">كل المحافظات</option>
             <option value="الغربية">الغربية</option>
@@ -341,7 +337,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
             aria-label="تصفية حسب المعرض"
             value={shopFilter}
             onChange={(e) => setShopFilter(e.target.value)}
-            className="w-full min-w-0 h-11 px-3 rounded-xl border border-[#D9E4F5] bg-[#F8FAFF] text-sm text-[#0A1F4D] focus:outline-none focus:border-[#0B57C2]"
+            className="w-full min-w-0 h-11 px-3 rounded-xl border border-[#D7E2EE] bg-[#F6F9FD] text-sm text-[#0B2545] focus:outline-none focus:border-[#0A58CA]"
           >
             <option value="all">جميع المعارض ({shops.length})</option>
             {shops.map((shop) => (
@@ -358,8 +354,8 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
             onClick={() => setCategoryFilter('all')}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
               categoryFilter === 'all'
-                ? 'bg-[#0B57C2] text-white'
-                : 'bg-[#F1F6FD] text-[#0A1F4D] hover:bg-[#D9E4F5]'
+                ? 'bg-[#0A58CA] text-white'
+                : 'bg-[#EEF4FB] text-[#0B2545] hover:bg-[#D7E2EE]'
             }`}
           >
             الكل
@@ -371,8 +367,8 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
               onClick={() => setCategoryFilter(cat)}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
                 categoryFilter === cat
-                  ? 'bg-[#0B57C2] text-white'
-                  : 'bg-[#F1F6FD] text-[#0A1F4D] hover:bg-[#D9E4F5]'
+                  ? 'bg-[#0A58CA] text-white'
+                  : 'bg-[#EEF4FB] text-[#0B2545] hover:bg-[#D7E2EE]'
               }`}
             >
               {cat}
@@ -381,22 +377,9 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
         </div>
       </div>
 
-      {brands.length > 0 && (
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {['', ...brands].map((b) => (
-            <button key={b} type="button" onClick={() => setBrandFilter(b)}
-              className={`px-3.5 py-1.5 rounded-full border text-xs font-bold whitespace-nowrap cursor-pointer ${
-                brandFilter === b ? 'bg-[#0B57C2] text-white border-[#0B57C2]' : 'bg-white border-[#D9E4F5]'
-              }`}>
-              {b || 'كل الماركات'}
-            </button>
-          ))}
-        </div>
-      )}
-
       {/* Product Grid */}
       {loading ? (
-        <div className="bg-white border border-[#D9E4F5] rounded-2xl p-12 text-center text-sm text-[#5B626D]">
+        <div className="bg-white border border-[#D7E2EE] rounded-2xl p-12 text-center text-sm text-[#4F637D]">
           جاري تحميل المعرض والأصناف...
         </div>
       ) : error ? (
@@ -404,12 +387,12 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
           {error}
         </div>
       ) : filteredProducts.length === 0 ? (
-        <div className="bg-white border border-[#D9E4F5] rounded-2xl p-12 text-center">
-          <ShoppingBag className="w-10 h-10 text-[#0B57C2]/40 mx-auto mb-3" />
-          <p className="text-base font-bold text-[#0A1F4D] mb-1">
+        <div className="bg-white border border-[#D7E2EE] rounded-2xl p-12 text-center">
+          <ShoppingBag className="w-10 h-10 text-[#0A58CA]/40 mx-auto mb-3" />
+          <p className="text-base font-bold text-[#0B2545] mb-1">
             لا توجد أصناف مطابقة حالياً
           </p>
-          <p className="text-xs text-[#5B626D]">
+          <p className="text-xs text-[#4F637D]">
             يمكن للتجار المعتمدين إضافة أصنافهم وأسعارها مباشرة من بوابة التجار.
           </p>
         </div>
@@ -420,10 +403,10 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
             return (
               <article
                 key={product.id}
-                className="bg-white border border-[#D9E4F5] rounded-2xl overflow-hidden flex flex-col justify-between hover:border-[#0B57C2]/50 hover:shadow-sm transition-all min-w-0"
+                className="bg-white border border-[#D7E2EE] rounded-2xl overflow-hidden flex flex-col justify-between hover:border-[#0A58CA]/50 hover:shadow-sm transition-all min-w-0"
               >
                 {product.imageData && (
-                  <div className="w-full h-44 bg-[#F8FAFF] border-b border-[#D9E4F5] overflow-hidden shrink-0">
+                  <div className="w-full h-44 bg-[#F6F9FD] border-b border-[#D7E2EE] overflow-hidden shrink-0">
                     <img
                       src={product.imageData}
                       alt={product.title}
@@ -435,7 +418,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
                 <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                 <div className="space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
-                    <span className="text-[11px] font-bold text-[#0B57C2] bg-[#0B57C2]/8 px-2.5 py-1 rounded-md">
+                    <span className="text-[11px] font-bold text-[#0A58CA] bg-[#0A58CA]/8 px-2.5 py-1 rounded-md">
                       {product.category}
                     </span>
                     <button
@@ -458,23 +441,19 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
                     </button>
                   </div>
 
-                  <h2 className="text-base font-extrabold text-[#0A1F4D] leading-snug">
+                  <h2 className="text-base font-extrabold text-[#0B2545] leading-snug">
                     {product.title}
                   </h2>
 
-                  {product.brand && (
-                    <p className="text-xs font-bold text-[#0B57C2]">الصنع: {product.brand}</p>
-                  )}
-
                   {product.description && (
-                    <p className="text-xs text-[#5B626D] leading-relaxed line-clamp-2">
+                    <p className="text-xs text-[#4F637D] leading-relaxed line-clamp-2">
                       {product.description}
                     </p>
                   )}
 
-                  <div className="pt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5B626D]">
-                    <span className="inline-flex items-center gap-1 font-semibold text-[#0A1F4D]">
-                      <Store className="w-3.5 h-3.5 text-[#0B57C2]" />
+                  <div className="pt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#4F637D]">
+                    <span className="inline-flex items-center gap-1 font-semibold text-[#0B2545]">
+                      <Store className="w-3.5 h-3.5 text-[#0A58CA]" />
                       {product.shopName}
                     </span>
                     <span className="inline-flex items-center gap-1">
@@ -484,20 +463,20 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-[#F1F6FD] space-y-2.5">
+                <div className="pt-3 border-t border-[#EEF4FB] space-y-2.5">
                   <div className="flex items-baseline justify-between gap-2">
-                    <p className="text-lg font-extrabold text-[#0A1F4D] tabular-nums">
+                    <p className="text-lg font-extrabold text-[#0B2545] tabular-nums">
                       {product.price.toLocaleString('ar-EG')} ج.م
                     </p>
-                    <p className="text-[11px] text-[#5B626D]">لكل {product.unit}</p>
+                    <p className="text-[11px] text-[#4F637D]">لكل {product.unit}</p>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={() => handleAddToCart(product)}
-                      className="h-9 px-2.5 rounded-xl bg-[#F8FAFF] hover:bg-[#D9E4F5]/70 border border-[#D9E4F5] text-[#0A1F4D] text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
+                      className="h-9 px-2.5 rounded-xl bg-[#F6F9FD] hover:bg-[#D7E2EE]/70 border border-[#D7E2EE] text-[#0B2545] text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
                     >
-                      <Plus className="w-3.5 h-3.5 text-[#0B57C2]" />
+                      <Plus className="w-3.5 h-3.5 text-[#0A58CA]" />
                       <span>
                         {cartQtyMap.has(product.id)
                           ? `بالفاتورة (${cartQtyMap.get(product.id)})`
@@ -507,7 +486,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
                     <button
                       type="button"
                       onClick={() => handleBuyNow(product)}
-                      className="h-9 px-2.5 rounded-xl bg-[#0B57C2] hover:bg-[#0D2F62] text-white text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+                      className="h-9 px-2.5 rounded-xl bg-[#0A58CA] hover:bg-[#084298] text-white text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
                     >
                       اطلب الآن
                     </button>
@@ -523,7 +502,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
       {/* Floating Bottom Invoice Bar */}
       {cart.length > 0 && !invoiceModalOpen && (
         <div className="fixed bottom-3 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-40 sm:w-full sm:max-w-xl">
-          <div className="bg-[#0A1F4D] text-white border border-white/10 rounded-2xl px-4 py-3 shadow-2xl flex items-center justify-between gap-3">
+          <div className="bg-[#0B2545] text-white border border-white/10 rounded-2xl px-4 py-3 shadow-2xl flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-[11px] text-white/75 truncate">
                 فاتورتك الحالية: {cart.length} صنف
@@ -535,7 +514,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
             <button
               type="button"
               onClick={() => setInvoiceModalOpen(true)}
-              className="h-10 px-4 rounded-xl bg-[#0B57C2] hover:bg-[#0D2F62] text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              className="h-10 px-4 rounded-xl bg-[#0A58CA] hover:bg-[#084298] text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <FileText className="w-4 h-4" />
               <span>مراجعة الفاتورة وتأكيدها</span>
@@ -558,27 +537,27 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
       {/* Merchant Reviews Modal */}
       {reviewsShop && (
         <div
-          className="fixed inset-0 z-50 bg-[#0A1F4D]/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden"
+          className="fixed inset-0 z-50 bg-[#0B2545]/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden"
           role="dialog"
           aria-modal="true"
           onClick={() => setReviewsShop(null)}
         >
           <div
-            className="bg-white border border-[#D9E4F5] rounded-t-3xl sm:rounded-2xl w-full max-w-full sm:max-w-md max-h-[82dvh] overflow-y-auto overflow-x-hidden p-5 shadow-xl box-border"
+            className="bg-white border border-[#D7E2EE] rounded-t-3xl sm:rounded-2xl w-full max-w-full sm:max-w-md max-h-[82dvh] overflow-y-auto overflow-x-hidden p-5 shadow-xl box-border"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="w-10 h-1 rounded-full bg-[#D9E4F5] mx-auto mb-3 sm:hidden" aria-hidden="true" />
+            <div className="w-10 h-1 rounded-full bg-[#D7E2EE] mx-auto mb-3 sm:hidden" aria-hidden="true" />
             <div className="flex items-center justify-between gap-2 mb-4">
               <div>
-                <h2 className="text-base font-extrabold text-[#0A1F4D]">
+                <h2 className="text-base font-extrabold text-[#0B2545]">
                   تقييمات {reviewsShop.shopName}
                 </h2>
-                <p className="text-xs text-[#5B626D]">آراء عملاء موثقة من طلبات فعلية</p>
+                <p className="text-xs text-[#4F637D]">آراء عملاء موثقة من طلبات فعلية</p>
               </div>
               <button
                 type="button"
                 onClick={() => setReviewsShop(null)}
-                className="w-9 h-9 rounded-lg hover:bg-[#F1F6FD] flex items-center justify-center text-[#5B626D] cursor-pointer"
+                className="w-9 h-9 rounded-lg hover:bg-[#EEF4FB] flex items-center justify-center text-[#4F637D] cursor-pointer"
                 aria-label="إغلاق"
               >
                 <X className="w-5 h-5" />
@@ -586,7 +565,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
             </div>
 
             {activeShopReviews.length === 0 ? (
-              <p className="text-xs text-[#5B626D] text-center py-8">
+              <p className="text-xs text-[#4F637D] text-center py-8">
                 لا توجد تقييمات لهذا المعرض حتى الآن.
               </p>
             ) : (
@@ -594,10 +573,10 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
                 {activeShopReviews.map((rev) => (
                   <div
                     key={rev.id}
-                    className="bg-[#F8FAFF] border border-[#D9E4F5] rounded-xl p-3.5"
+                    className="bg-[#F6F9FD] border border-[#D7E2EE] rounded-xl p-3.5"
                   >
                     <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <span className="text-xs font-bold text-[#0A1F4D]">
+                      <span className="text-xs font-bold text-[#0B2545]">
                         {rev.reviewerName}
                       </span>
                       <span className="inline-flex items-center gap-0.5 text-[#B45309]">
@@ -612,7 +591,7 @@ export const StorefrontPage: React.FC<StorefrontPageProps> = ({
                       </span>
                     </div>
                     {rev.comment && (
-                      <p className="text-xs text-[#5B626D] leading-relaxed">{rev.comment}</p>
+                      <p className="text-xs text-[#4F637D] leading-relaxed">{rev.comment}</p>
                     )}
                   </div>
                 ))}

@@ -1,0 +1,21 @@
+match /tech_uids/{uid} {
+  allow get: if request.auth != null && request.auth.uid == uid;
+  allow create, update: if request.auth != null && request.auth.uid == uid
+    && request.resource.data.keys().hasOnly(['technicianId'])
+    && isApprovedTechnician(request.resource.data.technicianId);
+}
+match /customer_ratings/{requestId} {
+  allow read: if isAdmin() || (request.auth != null
+    && exists(/databases/$(database)/documents/tech_uids/$(request.auth.uid))
+    && isApprovedTechnician(get(/databases/$(database)/documents/tech_uids/$(request.auth.uid)).data.technicianId));
+  allow create: if request.auth != null
+    && request.resource.data.keys().hasOnly(['technicianId', 'phone', 'stars', 'tags', 'createdAt'])
+    && isApprovedTechnician(request.resource.data.technicianId)
+    && get(/databases/$(database)/documents/service_requests/$(requestId)).data.assignedTechnicianId == request.resource.data.technicianId
+    && get(/databases/$(database)/documents/service_requests/$(requestId)).data.status in ['completed', 'cancelled']
+    && get(/databases/$(database)/documents/service_requests/$(requestId)).data.phone == request.resource.data.phone
+    && request.resource.data.stars is int && request.resource.data.stars >= 1 && request.resource.data.stars <= 5
+    && request.resource.data.tags is list && request.resource.data.tags.size() <= 4
+    && request.resource.data.tags.hasOnly(['دفع في ميعاده', 'كان موجود في الميعاد', 'اتأخر في الدفع', 'لغى بعد ما الفني وصل'])
+    && request.resource.data.createdAt == request.time;
+}

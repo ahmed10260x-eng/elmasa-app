@@ -296,32 +296,32 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#0A1F4D]/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden"
+      className="fixed inset-0 z-50 bg-[#0B2545]/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label="فاتورة طلبات المعرض"
       onClick={handleClose}
     >
       <div
-        className="bg-white border border-[#D9E4F5] rounded-t-3xl sm:rounded-2xl w-full max-w-full sm:max-w-2xl max-h-[92dvh] overflow-y-auto overflow-x-hidden p-4 sm:p-6 shadow-xl box-border"
+        className="bg-white border border-[#D7E2EE] rounded-t-3xl sm:rounded-2xl w-full max-w-full sm:max-w-2xl max-h-[92dvh] overflow-y-auto overflow-x-hidden p-4 sm:p-6 shadow-xl box-border"
         onClick={(e) => e.stopPropagation()}
       >
         <div
-          className="w-10 h-1 rounded-full bg-[#D9E4F5] mx-auto mb-3 sm:hidden"
+          className="w-10 h-1 rounded-full bg-[#D7E2EE] mx-auto mb-3 sm:hidden"
           aria-hidden="true"
         />
 
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 pb-3 mb-4 border-b border-[#D9E4F5]">
+        <div className="flex items-start justify-between gap-3 pb-3 mb-4 border-b border-[#D7E2EE]">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#0B57C2]/10 text-[#0B57C2] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#0A58CA]/10 text-[#0A58CA] flex items-center justify-center shrink-0">
               <FileText className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-base sm:text-lg font-extrabold text-[#0A1F4D] leading-snug">
+              <h2 className="text-base sm:text-lg font-extrabold text-[#0B2545] leading-snug">
                 {receipt ? 'تم تأكيد فاتورة الطلبات بنجاح' : 'مراجعة فاتورة طلبات المعرض'}
               </h2>
-              <p className="text-xs text-[#5B626D]">
+              <p className="text-xs text-[#4F637D]">
                 {receipt
                   ? 'احتفظ برقم الفاتورة وأكّد طلب كل معرض عبر واتساب المعرض مباشرة.'
                   : `${items.length} صنف (${totalUnitsCount} وحدة) من ${groupedByShop.length} معرض`}
@@ -331,7 +331,7 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
           <button
             type="button"
             onClick={handleClose}
-            className="w-9 h-9 rounded-lg hover:bg-[#F1F6FD] flex items-center justify-center text-[#5B626D] shrink-0 cursor-pointer"
+            className="w-9 h-9 rounded-lg hover:bg-[#EEF4FB] flex items-center justify-center text-[#4F637D] shrink-0 cursor-pointer"
             aria-label="إغلاق"
           >
             <X className="w-5 h-5" />
@@ -341,24 +341,24 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
         {/* RECEIPT VIEW */}
         {receipt ? (
           <div className="space-y-4">
-            <div className="bg-[#0B57C2]/8 border border-[#0B57C2]/20 rounded-2xl p-4 text-center space-y-1.5">
-              <CheckCircle2 className="w-10 h-10 text-[#0B57C2] mx-auto" />
-              <p className="text-xs text-[#5B626D]">رقم الفاتورة الموحد</p>
+            <div className="bg-[#0A58CA]/8 border border-[#0A58CA]/20 rounded-2xl p-4 text-center space-y-1.5">
+              <CheckCircle2 className="w-10 h-10 text-[#0A58CA] mx-auto" />
+              <p className="text-xs text-[#4F637D]">رقم الفاتورة الموحد</p>
               <p
                 dir="ltr"
-                className="text-xl font-extrabold text-[#0A1F4D] tracking-wide tabular-nums"
+                className="text-xl font-extrabold text-[#0B2545] tracking-wide tabular-nums"
               >
                 {receipt.invoiceCode}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2 pt-1 text-xs">
-                <span className="font-bold text-[#0A1F4D]">
+                <span className="font-bold text-[#0B2545]">
                   الإجمالي:{' '}
-                  <strong className="text-[#0B57C2] tabular-nums">
+                  <strong className="text-[#0A58CA] tabular-nums">
                     {receipt.grandTotal.toLocaleString('ar-EG')} ج.م
                   </strong>
                 </span>
                 <span className="text-[#D6D0C4]">·</span>
-                <span className="font-semibold text-[#5B626D]">
+                <span className="font-semibold text-[#4F637D]">
                   طريقة الدفع: {STORE_PAYMENT_METHOD_LABELS[receipt.paymentMethod]}
                 </span>
               </div>
@@ -398,7 +398,7 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
 
             {/* Per-showroom orders and strict merchant WhatsApp links */}
             <div className="space-y-3">
-              <p className="text-xs font-extrabold text-[#0A1F4D]">
+              <p className="text-xs font-extrabold text-[#0B2545]">
                 تفاصيل الفاتورة حسب كل معرض (الإرسال لواتساب المعرض مباشرة):
               </p>
               {receiptGroupedByShop.map((group) => {
@@ -410,28 +410,28 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
                 return (
                   <div
                     key={group.partnerId}
-                    className="bg-[#F8FAFF] border border-[#D9E4F5] rounded-2xl p-3.5 space-y-2.5"
+                    className="bg-[#F6F9FD] border border-[#D7E2EE] rounded-2xl p-3.5 space-y-2.5"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <Store className="w-4 h-4 text-[#0B57C2] shrink-0" />
-                        <span className="text-sm font-extrabold text-[#0A1F4D] truncate">
+                        <Store className="w-4 h-4 text-[#0A58CA] shrink-0" />
+                        <span className="text-sm font-extrabold text-[#0B2545] truncate">
                           {group.shopName}
                         </span>
                       </div>
-                      <span className="text-sm font-extrabold text-[#0B57C2] tabular-nums shrink-0">
+                      <span className="text-sm font-extrabold text-[#0A58CA] tabular-nums shrink-0">
                         {group.subtotal.toLocaleString('ar-EG')} ج.م
                       </span>
                     </div>
 
-                    <div className="divide-y divide-[#D9E4F5] bg-white border border-[#D9E4F5] rounded-xl px-3">
+                    <div className="divide-y divide-[#D7E2EE] bg-white border border-[#D7E2EE] rounded-xl px-3">
                       {group.orders.map((order) => (
                         <div
                           key={order.id}
                           className="py-2 flex items-center justify-between gap-2 text-xs"
                         >
                           <div className="min-w-0">
-                            <p className="font-bold text-[#0A1F4D] truncate">
+                            <p className="font-bold text-[#0B2545] truncate">
                               {order.productTitle} × {order.quantity} {order.unit}
                             </p>
                             <button
@@ -441,13 +441,13 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
                                 handleClose();
                                 onTrackOrder(code);
                               }}
-                              className="text-[11px] font-semibold text-[#0B57C2] hover:underline tabular-nums cursor-pointer"
+                              className="text-[11px] font-semibold text-[#0A58CA] hover:underline tabular-nums cursor-pointer"
                               dir="ltr"
                             >
                               {order.referenceCode} (تتبع)
                             </button>
                           </div>
-                          <span className="font-bold text-[#0A1F4D] tabular-nums shrink-0">
+                          <span className="font-bold text-[#0B2545] tabular-nums shrink-0">
                             {order.totalAmount.toLocaleString('ar-EG')} ج.م
                           </span>
                         </div>
@@ -466,9 +466,9 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
                           <span>إرسال طلب {group.shopName} لواتساب المعرض</span>
                         </a>
                         {shopPhone && (
-                          <p className="text-[11px] text-[#5B626D] text-center">
+                          <p className="text-[11px] text-[#4F637D] text-center">
                             رقم واتساب المعرض المسجّل:{' '}
-                            <span dir="ltr" className="font-bold text-[#0A1F4D] tabular-nums">
+                            <span dir="ltr" className="font-bold text-[#0B2545] tabular-nums">
                               {shopPhone}
                             </span>
                           </p>
@@ -488,7 +488,7 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
               <button
                 type="button"
                 onClick={() => void handleCopyInvoiceSummary()}
-                className="h-11 px-4 rounded-xl bg-[#F1F6FD] hover:bg-[#D9E4F5] text-[#0A1F4D] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                className="h-11 px-4 rounded-xl bg-[#EEF4FB] hover:bg-[#D7E2EE] text-[#0B2545] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 {copiedSummary ? (
                   <>
@@ -505,7 +505,7 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
               <button
                 type="button"
                 onClick={handleClose}
-                className="h-11 px-4 rounded-xl bg-[#0B57C2] hover:bg-[#0D2F62] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+                className="h-11 px-4 rounded-xl bg-[#0A58CA] hover:bg-[#084298] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
               >
                 العودة للمعرض
               </button>
@@ -513,15 +513,15 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
           </div>
         ) : items.length === 0 ? (
           <div className="py-10 text-center space-y-3">
-            <FileText className="w-10 h-10 text-[#0B57C2]/40 mx-auto" />
-            <p className="text-sm font-bold text-[#0A1F4D]">فاتورة الطلبات فارغة حالياً</p>
-            <p className="text-xs text-[#5B626D]">
+            <FileText className="w-10 h-10 text-[#0A58CA]/40 mx-auto" />
+            <p className="text-sm font-bold text-[#0B2545]">فاتورة الطلبات فارغة حالياً</p>
+            <p className="text-xs text-[#4F637D]">
               أضف الأصناف من المعرض وسيتم حساب الإجمالي تلقائياً هنا.
             </p>
             <button
               type="button"
               onClick={handleClose}
-              className="h-10 px-5 rounded-xl bg-[#0B57C2] text-white text-xs font-bold cursor-pointer"
+              className="h-10 px-5 rounded-xl bg-[#0A58CA] text-white text-xs font-bold cursor-pointer"
             >
               تصفح المعرض
             </button>
@@ -534,18 +534,18 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
               {groupedByShop.map((group) => (
                 <div
                   key={group.partnerId}
-                  className="bg-[#F8FAFF] border border-[#D9E4F5] rounded-2xl p-3 space-y-2.5"
+                  className="bg-[#F6F9FD] border border-[#D7E2EE] rounded-2xl p-3 space-y-2.5"
                 >
-                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#D9E4F5]">
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#D7E2EE]">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <Store className="w-4 h-4 text-[#0B57C2] shrink-0" />
-                      <span className="text-xs sm:text-sm font-extrabold text-[#0A1F4D] truncate">
+                      <Store className="w-4 h-4 text-[#0A58CA] shrink-0" />
+                      <span className="text-xs sm:text-sm font-extrabold text-[#0B2545] truncate">
                         {group.shopName}
                       </span>
                     </div>
-                    <span className="text-xs font-bold text-[#5B626D] tabular-nums shrink-0">
+                    <span className="text-xs font-bold text-[#4F637D] tabular-nums shrink-0">
                       إجمالي المعرض:{' '}
-                      <strong className="text-[#0A1F4D]">
+                      <strong className="text-[#0B2545]">
                         {group.subtotal.toLocaleString('ar-EG')} ج.م
                       </strong>
                     </span>
@@ -557,20 +557,20 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
                       return (
                         <div
                           key={product.id}
-                          className="bg-white border border-[#D9E4F5] rounded-xl p-2.5 flex items-center gap-2.5 min-w-0"
+                          className="bg-white border border-[#D7E2EE] rounded-xl p-2.5 flex items-center gap-2.5 min-w-0"
                         >
                           {product.imageData && (
                             <img
                               src={product.imageData}
                               alt={product.title}
-                              className="w-11 h-11 rounded-lg object-cover border border-[#D9E4F5] shrink-0"
+                              className="w-11 h-11 rounded-lg object-cover border border-[#D7E2EE] shrink-0"
                             />
                           )}
                           <div className="min-w-0 flex-1">
-                            <p className="text-xs sm:text-sm font-bold text-[#0A1F4D] truncate">
+                            <p className="text-xs sm:text-sm font-bold text-[#0B2545] truncate">
                               {product.title}
                             </p>
-                            <p className="text-[11px] text-[#5B626D] tabular-nums">
+                            <p className="text-[11px] text-[#4F637D] tabular-nums">
                               {product.price.toLocaleString('ar-EG')} ج.م / {product.unit}
                             </p>
                           </div>
@@ -582,11 +582,11 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
                               onClick={() =>
                                 onUpdateQty(product.id, Math.max(1, quantity - 1))
                               }
-                              className="w-7 h-7 rounded-lg bg-[#F1F6FD] hover:bg-[#D9E4F5] text-[#0A1F4D] flex items-center justify-center cursor-pointer"
+                              className="w-7 h-7 rounded-lg bg-[#EEF4FB] hover:bg-[#D7E2EE] text-[#0B2545] flex items-center justify-center cursor-pointer"
                             >
                               <Minus className="w-3.5 h-3.5" />
                             </button>
-                            <span className="w-7 text-center text-xs font-extrabold text-[#0A1F4D] tabular-nums">
+                            <span className="w-7 text-center text-xs font-extrabold text-[#0B2545] tabular-nums">
                               {quantity}
                             </span>
                             <button
@@ -595,14 +595,14 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
                               onClick={() =>
                                 onUpdateQty(product.id, Math.min(1000, quantity + 1))
                               }
-                              className="w-7 h-7 rounded-lg bg-[#F1F6FD] hover:bg-[#D9E4F5] text-[#0A1F4D] flex items-center justify-center cursor-pointer"
+                              className="w-7 h-7 rounded-lg bg-[#EEF4FB] hover:bg-[#D7E2EE] text-[#0B2545] flex items-center justify-center cursor-pointer"
                             >
                               <Plus className="w-3.5 h-3.5" />
                             </button>
                           </div>
 
                           <div className="text-left shrink-0 min-w-[62px]">
-                            <p className="text-xs font-extrabold text-[#0B57C2] tabular-nums">
+                            <p className="text-xs font-extrabold text-[#0A58CA] tabular-nums">
                               {lineTotal.toLocaleString('ar-EG')} ج.م
                             </p>
                           </div>
@@ -611,7 +611,7 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
                             type="button"
                             aria-label={`حذف ${product.title}`}
                             onClick={() => onRemoveItem(product.id)}
-                            className="w-7 h-7 rounded-lg text-[#5B626D] hover:text-red-700 hover:bg-red-50 flex items-center justify-center shrink-0 cursor-pointer"
+                            className="w-7 h-7 rounded-lg text-[#4F637D] hover:text-red-700 hover:bg-red-50 flex items-center justify-center shrink-0 cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -623,7 +623,7 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
               ))}
 
               {/* Grand Total Bar */}
-              <div className="bg-[#0A1F4D] text-white rounded-2xl px-4 py-3 flex items-center justify-between gap-2">
+              <div className="bg-[#0B2545] text-white rounded-2xl px-4 py-3 flex items-center justify-between gap-2">
                 <div>
                   <p className="text-[11px] text-white/75">الإجمالي الكلي للفاتورة</p>
                   <p className="text-xs text-white/85">
@@ -638,7 +638,7 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
 
             {/* Customer Details */}
             <div className="space-y-3 pt-1">
-              <p className="text-xs font-extrabold text-[#0A1F4D]">بيانات الاستلام والتوصيل</p>
+              <p className="text-xs font-extrabold text-[#0B2545]">بيانات الاستلام والتوصيل</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full min-w-0">
                 <input
                   type="text"
@@ -646,7 +646,7 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
                   placeholder="الاسم الكامل"
-                  className="w-full min-w-0 h-11 px-3 rounded-xl border border-[#D9E4F5] text-sm focus:outline-none focus:border-[#0B57C2] box-border"
+                  className="w-full min-w-0 h-11 px-3 rounded-xl border border-[#D7E2EE] text-sm focus:outline-none focus:border-[#0A58CA] box-border"
                 />
                 <input
                   type="tel"
@@ -655,7 +655,7 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="01XXXXXXXXX"
-                  className="w-full min-w-0 h-11 px-3 rounded-xl border border-[#D9E4F5] text-sm text-right focus:outline-none focus:border-[#0B57C2] box-border"
+                  className="w-full min-w-0 h-11 px-3 rounded-xl border border-[#D7E2EE] text-sm text-right focus:outline-none focus:border-[#0A58CA] box-border"
                 />
               </div>
 
@@ -664,8 +664,8 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
                 value={area}
                 onChange={setArea}
                 layout="row"
-                labelClassName="block text-[11px] font-bold text-[#5B626D] mb-1"
-                selectClassName="w-full min-w-0 h-11 px-3 rounded-xl border border-[#D9E4F5] bg-white text-sm text-[#0A1F4D] focus:outline-none focus:border-[#0B57C2] box-border"
+                labelClassName="block text-[11px] font-bold text-[#4F637D] mb-1"
+                selectClassName="w-full min-w-0 h-11 px-3 rounded-xl border border-[#D7E2EE] bg-white text-sm text-[#0B2545] focus:outline-none focus:border-[#0A58CA] box-border"
               />
 
               <input
@@ -674,7 +674,7 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder="العنوان بالتفصيل (الشارع، رقم العقار، الدور)"
-                className="w-full min-w-0 h-11 px-3 rounded-xl border border-[#D9E4F5] text-sm focus:outline-none focus:border-[#0B57C2] box-border"
+                className="w-full min-w-0 h-11 px-3 rounded-xl border border-[#D7E2EE] text-sm focus:outline-none focus:border-[#0A58CA] box-border"
               />
 
               <textarea
@@ -682,13 +682,13 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="ملاحظات إضافية للتوصيل أو اللون/المقاس (اختياري)"
-                className="w-full min-w-0 px-3 py-2 rounded-xl border border-[#D9E4F5] text-sm focus:outline-none focus:border-[#0B57C2] resize-none box-border"
+                className="w-full min-w-0 px-3 py-2 rounded-xl border border-[#D7E2EE] text-sm focus:outline-none focus:border-[#0A58CA] resize-none box-border"
               />
             </div>
 
             {/* Payment Method */}
             <div className="space-y-2.5 pt-1">
-              <p className="text-xs font-extrabold text-[#0A1F4D]">طريقة الدفع</p>
+              <p className="text-xs font-extrabold text-[#0B2545]">طريقة الدفع</p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 {(
                   [
@@ -719,21 +719,21 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
                       }}
                       className={`p-3 rounded-xl border text-right transition-all cursor-pointer flex items-center gap-2.5 ${
                         active
-                          ? 'bg-[#0B57C2]/8 border-[#0B57C2] ring-1 ring-[#0B57C2]/30'
-                          : 'bg-[#F8FAFF] border-[#D9E4F5] hover:border-[#0B57C2]/40'
+                          ? 'bg-[#0A58CA]/8 border-[#0A58CA] ring-1 ring-[#0A58CA]/30'
+                          : 'bg-[#F6F9FD] border-[#D7E2EE] hover:border-[#0A58CA]/40'
                       }`}
                     >
                       <Icon
                         className={`w-4 h-4 shrink-0 ${
-                          active ? 'text-[#0B57C2]' : 'text-[#5B626D]'
+                          active ? 'text-[#0A58CA]' : 'text-[#4F637D]'
                         }`}
                       />
                       <div className="min-w-0">
-                        <div className="text-xs font-extrabold text-[#0A1F4D]">
+                        <div className="text-xs font-extrabold text-[#0B2545]">
                           {opt.label}
                         </div>
                         <div
-                          className="text-[11px] text-[#5B626D] tabular-nums truncate"
+                          className="text-[11px] text-[#4F637D] tabular-nums truncate"
                           dir={opt.id === 'cod' ? 'rtl' : 'ltr'}
                         >
                           {opt.desc}
@@ -745,24 +745,24 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
               </div>
 
               {isElectronicPayment && (
-                <div className="bg-[#F8FAFF] border border-[#0B57C2]/30 rounded-2xl p-3.5 space-y-3">
+                <div className="bg-[#F6F9FD] border border-[#0A58CA]/30 rounded-2xl p-3.5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="text-xs font-extrabold text-[#0A1F4D]">
+                      <p className="text-xs font-extrabold text-[#0B2545]">
                         حوّل مبلغ{' '}
-                        <span className="text-[#0B57C2] tabular-nums">
+                        <span className="text-[#0A58CA] tabular-nums">
                           {grandTotal.toLocaleString('ar-EG')} ج.م
                         </span>{' '}
                         عبر {STORE_PAYMENT_METHOD_LABELS[paymentMethod]}
                       </p>
-                      <p className="text-[11px] text-[#5B626D] mt-0.5">
+                      <p className="text-[11px] text-[#4F637D] mt-0.5">
                         على حساب التطبيق المعتمد (فودافون كاش وإنستاباي):
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => void handleCopyWallet()}
-                      className="h-9 px-3 rounded-xl bg-white border border-[#0B57C2]/40 text-[#0B57C2] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer tabular-nums"
+                      className="h-9 px-3 rounded-xl bg-white border border-[#0A58CA]/40 text-[#0A58CA] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer tabular-nums"
                     >
                       {copiedWallet ? (
                         <>
@@ -784,7 +784,7 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
                       value={paymentRef}
                       onChange={(e) => setPaymentRef(e.target.value)}
                       placeholder="رقم العملية أو الرقم المحوّل منه (اختياري)"
-                      className="w-full min-w-0 h-10 px-3 rounded-xl border border-[#D9E4F5] bg-white text-xs focus:outline-none focus:border-[#0B57C2] box-border"
+                      className="w-full min-w-0 h-10 px-3 rounded-xl border border-[#D7E2EE] bg-white text-xs focus:outline-none focus:border-[#0A58CA] box-border"
                     />
                     <div className="flex items-center gap-2">
                       <input
@@ -798,7 +798,7 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
                         type="button"
                         disabled={proofBusy}
                         onClick={() => fileInputRef.current?.click()}
-                        className="w-full h-10 px-3 rounded-xl bg-white border border-dashed border-[#0B57C2]/50 text-[#0B57C2] text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:bg-[#0B57C2]/5 cursor-pointer disabled:opacity-60"
+                        className="w-full h-10 px-3 rounded-xl bg-white border border-dashed border-[#0A58CA]/50 text-[#0A58CA] text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:bg-[#0A58CA]/5 cursor-pointer disabled:opacity-60"
                       >
                         {proofBusy ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -817,12 +817,12 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
                   )}
 
                   {paymentProofData && (
-                    <div className="flex items-center justify-between gap-2 bg-white border border-[#D9E4F5] rounded-xl p-2">
+                    <div className="flex items-center justify-between gap-2 bg-white border border-[#D7E2EE] rounded-xl p-2">
                       <div className="flex items-center gap-2 min-w-0">
                         <img
                           src={paymentProofData}
                           alt="معاينة إيصال التحويل"
-                          className="w-10 h-10 rounded-lg object-cover border border-[#D9E4F5] shrink-0"
+                          className="w-10 h-10 rounded-lg object-cover border border-[#D7E2EE] shrink-0"
                         />
                         <span className="text-xs font-semibold text-[#15803D] truncate">
                           تم إرفاق صورة إيصال التحويل بنجاح
@@ -842,16 +842,16 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
             </div>
 
             {/* Mandatory approval checkbox */}
-            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#F8FAFF] border border-[#D9E4F5] text-xs sm:text-sm text-[#0A1F4D] cursor-pointer">
+            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#F6F9FD] border border-[#D7E2EE] text-xs sm:text-sm text-[#0B2545] cursor-pointer">
               <input
                 type="checkbox"
                 checked={approvedInvoice}
                 onChange={(e) => setApprovedInvoice(e.target.checked)}
-                className="w-4 h-4 mt-0.5 accent-[#0B57C2] shrink-0"
+                className="w-4 h-4 mt-0.5 accent-[#0A58CA] shrink-0"
               />
               <span className="font-semibold leading-relaxed">
                 أوافق على تفاصيل الفاتورة والإجمالي المذكور أعلاه (
-                <strong className="text-[#0B57C2] tabular-nums">
+                <strong className="text-[#0A58CA] tabular-nums">
                   {grandTotal.toLocaleString('ar-EG')} ج.م
                 </strong>
                 ) وأرغب في تأكيد الطلب.
@@ -867,7 +867,7 @@ export const StoreInvoiceModal: React.FC<StoreInvoiceModalProps> = ({
             <button
               type="submit"
               disabled={submitting || !approvedInvoice}
-              className="w-full h-12 rounded-xl bg-[#0B57C2] hover:bg-[#0D2F62] disabled:opacity-55 text-white text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full h-12 rounded-xl bg-[#0A58CA] hover:bg-[#084298] disabled:opacity-55 text-white text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>

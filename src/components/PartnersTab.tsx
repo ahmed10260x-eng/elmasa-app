@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Copy,
   Eye,
+  EyeOff,
   FileText,
   KeyRound,
   Loader2,
@@ -68,6 +69,9 @@ interface PartnersTabProps {
   onPartnerSalesChanged: (next: PartnerSale[]) => void;
   onPartnerInvoicesChanged?: (next: PartnerInvoice[]) => void;
   onStoreOrdersChanged?: (next: StoreOrder[]) => void;
+  storefrontVisible?: boolean;
+  storefrontToggleBusy?: boolean;
+  onToggleStorefront?: (nextVisible: boolean) => void;
 }
 
 type SaleFilter = 'all' | PartnerSaleStatus;
@@ -91,6 +95,9 @@ export function PartnersTab({
   onPartnerSalesChanged,
   onPartnerInvoicesChanged,
   onStoreOrdersChanged,
+  storefrontVisible = true,
+  storefrontToggleBusy = false,
+  onToggleStorefront,
 }: PartnersTabProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [shopName, setShopName] = useState('');
@@ -651,6 +658,62 @@ export function PartnersTab({
     <div className="space-y-6">
       {needsProviderSetup && <EmailPasswordSetupBanner />}
 
+      {onToggleStorefront && (
+        <div
+          className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+            storefrontVisible
+              ? 'bg-[#ECFDF5] border-[#A7F3D0]'
+              : 'bg-[#FFFBEB] border-[#FDE68A]'
+          }`}
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <div
+              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                storefrontVisible
+                  ? 'bg-[#047857] text-white'
+                  : 'bg-[#B45309] text-white'
+              }`}
+            >
+              {storefrontVisible ? <Eye className="w-5 h-5" /> : <EyeOff className="w-5 h-5" />}
+            </div>
+            <div className="space-y-0.5 min-w-0">
+              <div className="text-sm font-extrabold text-[#0B2545]">
+                {storefrontVisible
+                  ? 'معرض التجار ظاهر حالياً للعملاء'
+                  : 'معرض التجار مخفي حالياً عن العملاء'}
+              </div>
+              <p className="text-xs text-[#475B75] leading-relaxed">
+                {storefrontVisible
+                  ? 'يمكن للعملاء تصفح المعارض والطلب مباشرة. يمكنك إخفاؤه مؤقتاً أثناء التجهيز.'
+                  : 'زر المعارض مخفي عن العملاء فقط، بينما يظل تسجيل ودخول أصحاب المعارض وإضافة الأصناف يعمل بشكل طبيعي تماماً بدون أن يظهر لهم الإخفاء.'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={storefrontToggleBusy}
+            onClick={() => onToggleStorefront(!storefrontVisible)}
+            className={`h-10 px-4 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-60 transition-colors ${
+              storefrontVisible
+                ? 'bg-[#B45309] hover:bg-[#92400E] text-white'
+                : 'bg-[#047857] hover:bg-[#065F46] text-white'
+            }`}
+          >
+            {storefrontToggleBusy ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : storefrontVisible ? (
+              <EyeOff className="w-4 h-4" />
+            ) : (
+              <Eye className="w-4 h-4" />
+            )}
+            <span>
+              {storefrontVisible ? 'إخفاء المعارض عن العملاء' : 'إظهار المعارض للعملاء'}
+            </span>
+          </button>
+        </div>
+      )}
+
       {/* KPIs */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
         <div className="p-3.5 rounded-xl bg-[#F4F8FC] border border-[#D8E4EE]">
@@ -803,7 +866,7 @@ export function PartnersTab({
                           {sale.referenceCode}
                         </span>
                         <span aria-hidden="true">·</span>
-                        <span className="font-semibold text-[#0E4290]">
+                        <span className="font-semibold text-[#0E7490]">
                           {sale.shopName}
                         </span>
                         <span aria-hidden="true">·</span>
@@ -824,7 +887,7 @@ export function PartnersTab({
                       <div className="font-display text-base font-extrabold text-[#071A2F]">
                         {sale.saleAmount.toLocaleString('ar-EG')} ج.م
                       </div>
-                      <div className="text-xs font-bold text-[#0E4290]">
+                      <div className="text-xs font-bold text-[#0E7490]">
                         إضافة التطبيق ({sale.commissionRate}%):{' '}
                         {sale.companyShare.toLocaleString('ar-EG')} ج.م
                       </div>
@@ -926,7 +989,7 @@ export function PartnersTab({
       >
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-base font-bold text-[#071A2F] inline-flex items-center gap-2">
-            <Store className="w-4 h-4 text-[#0E4290]" aria-hidden="true" />
+            <Store className="w-4 h-4 text-[#0E7490]" aria-hidden="true" />
             <span>
               {editingId ? 'تعديل بيانات المعرض / التاجر' : 'إضافة معرض / محل سباكة شريك'}
             </span>
@@ -1065,7 +1128,7 @@ export function PartnersTab({
           <button
             type="submit"
             disabled={formBusy}
-            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#0E4290] hover:bg-[#153B75] rounded-lg cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#0E7490] hover:bg-[#155E75] rounded-lg cursor-pointer disabled:opacity-60"
           >
             {formBusy && <Loader2 className="w-4 h-4 animate-spin" />}
             <span>{editingId ? 'حفظ التعديلات' : 'إضافة المعرض / الشريك'}</span>
@@ -1112,7 +1175,7 @@ export function PartnersTab({
                           {REGISTRATION_STATUS_LABELS[partner.registrationStatus]}
                         </span>
                         <span className="text-[#CBD5E1]">·</span>
-                        <span className="text-[#0E4290] font-semibold">
+                        <span className="text-[#0E7490] font-semibold">
                           نسبة الشركة: {partner.commissionRate}%
                         </span>
                         {partner.username && (
@@ -1151,7 +1214,7 @@ export function PartnersTab({
                                   : 'لا تقييمات'}
                               </span>
                               <span>·</span>
-                              <span className="text-[#0B57C2] font-semibold">
+                              <span className="text-[#0A58CA] font-semibold">
                                 طلبات المعرض: {ms.storeOrderCount}
                               </span>
                             </>
@@ -1287,7 +1350,7 @@ export function PartnersTab({
                         type="button"
                         disabled={activateBusy}
                         onClick={() => void handleActivatePartnerAccount(partner)}
-                        className="h-9 px-4 text-xs font-semibold text-white bg-[#0E4290] rounded-lg cursor-pointer whitespace-nowrap disabled:opacity-60"
+                        className="h-9 px-4 text-xs font-semibold text-white bg-[#0E7490] rounded-lg cursor-pointer whitespace-nowrap disabled:opacity-60"
                       >
                         {activateBusy ? 'جاري التفعيل...' : 'حفظ وتفعيل'}
                       </button>
@@ -1308,7 +1371,7 @@ export function PartnersTab({
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-base sm:text-lg font-bold text-[#071A2F] inline-flex items-center gap-2">
-            <Printer className="w-4 h-4 text-[#0E4290]" aria-hidden="true" />
+            <Printer className="w-4 h-4 text-[#0E7490]" aria-hidden="true" />
             <span>فواتير المعارض الصادرة والمطبوعة ({partnerInvoices.length})</span>
           </h2>
           {partnerInvoices.length > 0 && (
@@ -1357,7 +1420,7 @@ export function PartnersTab({
                           {inv.invoiceCode}
                         </span>
                         <span aria-hidden="true">·</span>
-                        <span className="font-semibold text-[#0E4290]">
+                        <span className="font-semibold text-[#0E7490]">
                           {inv.shopName}
                         </span>
                         <span aria-hidden="true">·</span>
@@ -1420,7 +1483,7 @@ export function PartnersTab({
                       <button
                         type="button"
                         onClick={() => setPreviewInvoice(inv)}
-                        className="h-9 px-3 rounded-lg bg-[#0E4290] hover:bg-[#153B75] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        className="h-9 px-3 rounded-lg bg-[#0E7490] hover:bg-[#155E75] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                       >
                         <Printer className="w-3.5 h-3.5" />
                         <span>معاينة / طباعة</span>
@@ -1435,17 +1498,17 @@ export function PartnersTab({
       </div>
 
       {electronicOrderGroups.length > 0 && (
-        <div className="bg-white border border-[#D9E4F5] rounded-2xl p-4 sm:p-5 space-y-3">
+        <div className="bg-white border border-[#D7E2EE] rounded-2xl p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Smartphone className="w-5 h-5 text-[#0B57C2]" />
+              <Smartphone className="w-5 h-5 text-[#0A58CA]" />
               <div>
-                <h3 className="text-sm sm:text-base font-extrabold text-[#0A1F4D]">
+                <h3 className="text-sm sm:text-base font-extrabold text-[#0B2545]">
                   مراجعة مدفوعات فواتير المعرض (فودافون كاش / إنستاباي)
                 </h3>
-                <p className="text-[11px] text-[#5B626D]">
+                <p className="text-[11px] text-[#4F637D]">
                   التحويلات المستلمة على حساب التطبيق:{' '}
-                  <span dir="ltr" className="font-bold text-[#0A1F4D] tabular-nums">
+                  <span dir="ltr" className="font-bold text-[#0B2545] tabular-nums">
                     {PAYMENT_WALLET_NUMBER}
                   </span>
                 </p>
@@ -1463,7 +1526,7 @@ export function PartnersTab({
             </div>
           )}
 
-          <div className="divide-y divide-[#D9E4F5] border border-[#D9E4F5] rounded-xl px-4">
+          <div className="divide-y divide-[#D7E2EE] border border-[#D7E2EE] rounded-xl px-4">
             {electronicOrderGroups.map((group) => {
               const isBusy = reviewingInvoiceKey === group.key;
               const unrecordedCount = group.orders.filter(
@@ -1483,17 +1546,17 @@ export function PartnersTab({
                 >
                   <div className="space-y-1 text-xs">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span dir="ltr" className="font-extrabold text-[#0A1F4D] tabular-nums">
+                      <span dir="ltr" className="font-extrabold text-[#0B2545] tabular-nums">
                         {group.invoiceCode || group.orders[0]?.referenceCode}
                       </span>
-                      <span className="font-bold text-[#0B57C2]">
+                      <span className="font-bold text-[#0A58CA]">
                         {STORE_PAYMENT_METHOD_LABELS[group.paymentMethod]}
                       </span>
                       <span className={`px-2 py-0.5 rounded-md border font-bold ${statusTone}`}>
                         {STORE_PAYMENT_STATUS_LABELS[group.paymentStatus]}
                       </span>
                       {group.paymentStatus === 'verified' && allRecorded && (
-                        <span className="px-2 py-0.5 rounded-md bg-[#0B57C2]/10 text-[#0B57C2] font-bold">
+                        <span className="px-2 py-0.5 rounded-md bg-[#0A58CA]/10 text-[#0A58CA] font-bold">
                           تم الترحيل للمالية والنسب
                         </span>
                       )}
@@ -1503,17 +1566,17 @@ export function PartnersTab({
                         </span>
                       )}
                     </div>
-                    <div className="text-[#5B626D]">
-                      العميل: <strong className="text-[#0A1F4D]">{group.customerName}</strong> ·{' '}
+                    <div className="text-[#4F637D]">
+                      العميل: <strong className="text-[#0B2545]">{group.customerName}</strong> ·{' '}
                       <span dir="ltr" className="tabular-nums">{group.phone}</span> ·{' '}
                       {group.orders.length} صنف · الإجمالي:{' '}
-                      <strong className="text-[#0A1F4D] tabular-nums">
+                      <strong className="text-[#0B2545] tabular-nums">
                         {group.totalAmount.toLocaleString('ar-EG')} ج.م
                       </strong>
                     </div>
                     {group.paymentRef && (
-                      <div className="text-[#5B626D]">
-                        الرقم المرجعي: <strong className="text-[#0A1F4D] tabular-nums">{group.paymentRef}</strong>
+                      <div className="text-[#4F637D]">
+                        الرقم المرجعي: <strong className="text-[#0B2545] tabular-nums">{group.paymentRef}</strong>
                       </div>
                     )}
                   </div>
@@ -1523,9 +1586,9 @@ export function PartnersTab({
                       <button
                         type="button"
                         onClick={() => setPreviewProofSrc(group.paymentProofData ?? null)}
-                        className="h-9 px-3 rounded-lg border border-[#D9E4F5] bg-[#F8FAFF] text-xs font-bold text-[#0A1F4D] inline-flex items-center gap-1 cursor-pointer hover:border-[#0B57C2]"
+                        className="h-9 px-3 rounded-lg border border-[#D7E2EE] bg-[#F6F9FD] text-xs font-bold text-[#0B2545] inline-flex items-center gap-1 cursor-pointer hover:border-[#0A58CA]"
                       >
-                        <Eye className="w-3.5 h-3.5 text-[#0B57C2]" />
+                        <Eye className="w-3.5 h-3.5 text-[#0A58CA]" />
                         <span>معاينة الإيصال</span>
                       </button>
                     )}
@@ -1556,7 +1619,7 @@ export function PartnersTab({
                             'verified'
                           )
                         }
-                        className="h-9 px-3 rounded-lg bg-[#0B57C2] hover:bg-[#0D2F62] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                        className="h-9 px-3 rounded-lg bg-[#0A58CA] hover:bg-[#084298] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                       >
                         {isBusy ? 'جاري...' : 'اعتماد الدفع'}
                       </button>
@@ -1587,21 +1650,21 @@ export function PartnersTab({
 
       {previewProofSrc && (
         <div
-          className="fixed inset-0 z-50 bg-[#0A1F4D]/70 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#0B2545]/70 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           onClick={() => setPreviewProofSrc(null)}
         >
           <div
-            className="bg-white rounded-2xl p-4 max-w-md w-full space-y-3 border border-[#D9E4F5]"
+            className="bg-white rounded-2xl p-4 max-w-md w-full space-y-3 border border-[#D7E2EE]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h4 className="text-sm font-extrabold text-[#0A1F4D]">صورة إيصال التحويل</h4>
+              <h4 className="text-sm font-extrabold text-[#0B2545]">صورة إيصال التحويل</h4>
               <button
                 type="button"
                 onClick={() => setPreviewProofSrc(null)}
-                className="w-8 h-8 rounded-lg hover:bg-[#F1F6FD] flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-lg hover:bg-[#EEF4FB] flex items-center justify-center cursor-pointer"
                 aria-label="إغلاق"
               >
                 <X className="w-4 h-4" />
@@ -1610,7 +1673,7 @@ export function PartnersTab({
             <img
               src={previewProofSrc}
               alt="إيصال تحويل العميل"
-              className="w-full max-h-[70vh] object-contain rounded-xl border border-[#D9E4F5] bg-[#F8FAFF]"
+              className="w-full max-h-[70vh] object-contain rounded-xl border border-[#D7E2EE] bg-[#F6F9FD]"
             />
           </div>
         </div>

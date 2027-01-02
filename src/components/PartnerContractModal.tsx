@@ -157,7 +157,7 @@ export function PartnerContractModal({
               <p className="text-xs text-[#4B5D70]">النطاق: الغربية والدقهلية</p>
             </div>
             <div className="space-y-1">
-              <div className="font-display font-bold text-[#0E4290]">
+              <div className="font-display font-bold text-[#0E7490]">
                 الطرف الثاني (المعرض / التاجر)
               </div>
               <p>{party.shopName || '....................................'}</p>

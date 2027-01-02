@@ -226,7 +226,7 @@ export function RegisterHubPage({
           <button
             type="button"
             onClick={onBackHome}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-[#5B626D] hover:text-[#0A1F4D] cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-[#4F637D] hover:text-[#0B2545] cursor-pointer"
           >
             <ArrowRight className="w-4 h-4" aria-hidden="true" />
             <span>العودة للرئيسية</span>
@@ -234,7 +234,7 @@ export function RegisterHubPage({
           <button
             type="button"
             onClick={onOpenLogin}
-            className="text-xs sm:text-sm font-semibold text-[#0B57C2] hover:underline cursor-pointer"
+            className="text-xs sm:text-sm font-semibold text-[#0A58CA] hover:underline cursor-pointer"
           >
             لديك حساب بالفعل؟ سجّل الدخول
           </button>
@@ -242,12 +242,12 @@ export function RegisterHubPage({
 
         <div className="text-center space-y-2">
           <h1
-            className="font-display font-extrabold text-[#0A1F4D]"
+            className="font-display font-extrabold text-[#0B2545]"
             style={{ fontSize: 'clamp(1.65rem, 3vw, 2.25rem)', textWrap: 'balance' }}
           >
             إنشاء حساب جديد في الماسة
           </h1>
-          <p className="text-sm text-[#5B626D] max-w-lg mx-auto">
+          <p className="text-sm text-[#4F637D] max-w-lg mx-auto">
             اختر نوع حسابك للانضمام، أو ارجع للرئيسية إذا كنت ترغب في طلب خدمة سريعة بدون
             تسجيل.
           </p>
@@ -286,12 +286,12 @@ export function RegisterHubPage({
                 onClick={() => setTab(item.id)}
                 className={`p-3 sm:p-4 rounded-2xl border text-center transition-all cursor-pointer space-y-1.5 ${
                   active
-                    ? 'almasa-hero-surface text-white border-[#0D2F62] shadow-[0_8px_22px_rgba(7, 26, 47,0.16)]'
-                    : 'almasa-glass-card text-[#0A1F4D] border-[#D9E4F5] hover:border-[#0B57C2]'
+                    ? 'almasa-hero-surface text-white border-[#084298] shadow-[0_8px_22px_rgba(7,26,47,0.16)]'
+                    : 'almasa-glass-card text-[#0B2545] border-[#D7E2EE] hover:border-[#0A58CA]'
                 }`}
               >
                 <Icon
-                  className={`w-5 h-5 mx-auto ${active ? 'text-[#A7F3D0]' : 'text-[#0B57C2]'}`}
+                  className={`w-5 h-5 mx-auto ${active ? 'text-[#A7F3D0]' : 'text-[#0A58CA]'}`}
                   aria-hidden="true"
                 />
                 <div className="font-display font-bold text-xs sm:text-sm">
@@ -299,7 +299,7 @@ export function RegisterHubPage({
                 </div>
                 <div
                   className={`hidden sm:block text-[11px] ${
-                    active ? 'text-[#E2F5F0]' : 'text-[#5B626D]'
+                    active ? 'text-[#E2F5F0]' : 'text-[#4F637D]'
                   }`}
                 >
                   {item.desc}
@@ -320,16 +320,16 @@ export function RegisterHubPage({
         )}
 
         {tab === 'customer' && (
-          <section className="almasa-glass-card border border-[#D9E4F5] rounded-2xl p-6 sm:p-8 shadow-[0_6px_24px_rgba(7, 26, 47,0.05)]">
+          <section className="almasa-glass-card border border-[#D7E2EE] rounded-2xl p-6 sm:p-8 shadow-[0_6px_24px_rgba(7,26,47,0.05)]">
             {custDone ? (
               <div className="text-center space-y-4 py-4">
                 <CheckCircle2 className="w-12 h-12 text-[#15803D] mx-auto" strokeWidth={1.6} />
-                <h2 className="font-display text-2xl font-extrabold text-[#0A1F4D]">
+                <h2 className="font-display text-2xl font-extrabold text-[#0B2545]">
                   أهلاً بك يا {custDone.name}
                 </h2>
-                <p className="text-sm text-[#5B626D]">
+                <p className="text-sm text-[#4F637D]">
                   تم إنشاء حسابك بنجاح باسم المستخدم{' '}
-                  <strong dir="ltr" className="text-[#0A1F4D]">
+                  <strong dir="ltr" className="text-[#0B2545]">
                     @{custDone.username}
                   </strong>
                   . يمكنك الآن متابعة كل طلباتك في مكان واحد.
@@ -337,7 +337,7 @@ export function RegisterHubPage({
                 <button
                   type="button"
                   onClick={onOpenCustomerPortal}
-                  className="px-6 py-3 text-sm font-bold text-white bg-[#0B57C2] hover:bg-[#0D2F62] rounded-xl cursor-pointer"
+                  className="px-6 py-3 text-sm font-bold text-white bg-[#0A58CA] hover:bg-[#084298] rounded-xl cursor-pointer"
                 >
                   الدخول إلى حسابي
                 </button>
@@ -350,7 +350,7 @@ export function RegisterHubPage({
                   <div>
                     <label
                       htmlFor="cust-reg-name"
-                      className="block text-xs font-medium text-[#5B626D] mb-1.5"
+                      className="block text-xs font-medium text-[#4F637D] mb-1.5"
                     >
                       الاسم الكامل
                     </label>
@@ -360,13 +360,13 @@ export function RegisterHubPage({
                       value={custName}
                       onChange={(e) => setCustName(e.target.value)}
                       placeholder="اكتب اسمك"
-                      className="w-full h-11 px-3.5 bg-[#F8FAFF] border border-[#D9E4F5] rounded-xl text-sm focus:bg-white focus:border-[#0B57C2]"
+                      className="w-full h-11 px-3.5 bg-[#F6F9FD] border border-[#D7E2EE] rounded-xl text-sm focus:bg-white focus:border-[#0A58CA]"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="cust-reg-phone"
-                      className="block text-xs font-medium text-[#5B626D] mb-1.5"
+                      className="block text-xs font-medium text-[#4F637D] mb-1.5"
                     >
                       رقم الموبايل / واتساب
                     </label>
@@ -377,7 +377,7 @@ export function RegisterHubPage({
                       value={custPhone}
                       onChange={(e) => setCustPhone(e.target.value)}
                       placeholder="01012345678"
-                      className="w-full h-11 px-3.5 bg-[#F8FAFF] border border-[#D9E4F5] rounded-xl text-sm text-right tabular-nums focus:bg-white focus:border-[#0B57C2]"
+                      className="w-full h-11 px-3.5 bg-[#F6F9FD] border border-[#D7E2EE] rounded-xl text-sm text-right tabular-nums focus:bg-white focus:border-[#0A58CA]"
                     />
                   </div>
                 </div>
@@ -387,13 +387,13 @@ export function RegisterHubPage({
                     idPrefix="cust-reg-area"
                     value={custArea}
                     onChange={setCustArea}
-                    labelClassName="block text-xs font-medium text-[#5B626D] mb-1.5"
-                    selectClassName="w-full min-w-0 h-11 px-3 bg-[#F8FAFF] border border-[#D9E4F5] rounded-xl text-sm cursor-pointer box-border"
+                    labelClassName="block text-xs font-medium text-[#4F637D] mb-1.5"
+                    selectClassName="w-full min-w-0 h-11 px-3 bg-[#F6F9FD] border border-[#D7E2EE] rounded-xl text-sm cursor-pointer box-border"
                   />
                   <div>
                     <label
                       htmlFor="cust-reg-address"
-                      className="block text-xs font-medium text-[#5B626D] mb-1.5"
+                      className="block text-xs font-medium text-[#4F637D] mb-1.5"
                     >
                       العنوان المختصر
                     </label>
@@ -403,7 +403,7 @@ export function RegisterHubPage({
                       value={custAddress}
                       onChange={(e) => setCustAddress(e.target.value)}
                       placeholder="الشارع أو الحي"
-                      className="w-full h-11 px-3.5 bg-[#F8FAFF] border border-[#D9E4F5] rounded-xl text-sm focus:bg-white focus:border-[#0B57C2]"
+                      className="w-full h-11 px-3.5 bg-[#F6F9FD] border border-[#D7E2EE] rounded-xl text-sm focus:bg-white focus:border-[#0A58CA]"
                     />
                   </div>
                 </div>
@@ -412,7 +412,7 @@ export function RegisterHubPage({
                   <div>
                     <label
                       htmlFor="cust-reg-username"
-                      className="block text-xs font-semibold text-[#0A1F4D] mb-1.5"
+                      className="block text-xs font-semibold text-[#0B2545] mb-1.5"
                     >
                       اسم المستخدم للدخول (إنجليزي)
                     </label>
@@ -424,13 +424,13 @@ export function RegisterHubPage({
                       value={custUsername}
                       onChange={(e) => setCustUsername(e.target.value)}
                       placeholder="مثال: karim_ali"
-                      className="w-full h-11 px-3.5 bg-white border border-[#D9E4F5] rounded-xl text-sm text-right"
+                      className="w-full h-11 px-3.5 bg-white border border-[#D7E2EE] rounded-xl text-sm text-right"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="cust-reg-password"
-                      className="block text-xs font-semibold text-[#0A1F4D] mb-1.5"
+                      className="block text-xs font-semibold text-[#0B2545] mb-1.5"
                     >
                       كلمة المرور (8 أحرف/أرقام على الأقل)
                     </label>
@@ -443,7 +443,7 @@ export function RegisterHubPage({
                         value={custPassword}
                         onChange={(e) => setCustPassword(e.target.value)}
                         placeholder="••••••••"
-                        className="w-full h-11 pr-3.5 pl-10 bg-white border border-[#D9E4F5] rounded-xl text-sm text-right"
+                        className="w-full h-11 pr-3.5 pl-10 bg-white border border-[#D7E2EE] rounded-xl text-sm text-right"
                       />
                       <button
                         type="button"
@@ -470,7 +470,7 @@ export function RegisterHubPage({
                 <button
                   type="submit"
                   disabled={custBusy}
-                  className="w-full h-12 inline-flex items-center justify-center gap-2 text-sm sm:text-base font-bold text-white bg-[#0B57C2] hover:bg-[#0D2F62] rounded-xl cursor-pointer disabled:opacity-60"
+                  className="w-full h-12 inline-flex items-center justify-center gap-2 text-sm sm:text-base font-bold text-white bg-[#0A58CA] hover:bg-[#084298] rounded-xl cursor-pointer disabled:opacity-60"
                 >
                   {custBusy && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>{custBusy ? 'جاري إنشاء الحساب...' : 'إنشاء حساب عميل'}</span>
@@ -487,16 +487,16 @@ export function RegisterHubPage({
         )}
 
         {tab === 'partner' && (
-          <section className="almasa-glass-card border border-[#D9E4F5] rounded-2xl p-6 sm:p-8 shadow-[0_6px_24px_rgba(7, 26, 47,0.05)]">
+          <section className="almasa-glass-card border border-[#D7E2EE] rounded-2xl p-6 sm:p-8 shadow-[0_6px_24px_rgba(7,26,47,0.05)]">
             {prtDone ? (
               <div className="text-center space-y-5 py-4">
                 <CheckCircle2 className="w-12 h-12 text-[#15803D] mx-auto" strokeWidth={1.6} />
-                <h2 className="font-display text-2xl font-extrabold text-[#0A1F4D]">
+                <h2 className="font-display text-2xl font-extrabold text-[#0B2545]">
                   تم تسجيل طلب شراكة {prtDone.shopName}
                 </h2>
-                <p className="text-sm text-[#5B626D] max-w-md mx-auto leading-relaxed">
+                <p className="text-sm text-[#4F637D] max-w-md mx-auto leading-relaxed">
                   اسم المستخدم الخاص بالمعرض هو{' '}
-                  <strong dir="ltr" className="text-[#0A1F4D]">
+                  <strong dir="ltr" className="text-[#0B2545]">
                     @{prtDone.username}
                   </strong>
                   . طلبك قيد مراجعة الإدارة وبمجرد الاعتماد يمكنك تسجيل المبيعات ومتابعة
@@ -506,7 +506,7 @@ export function RegisterHubPage({
                   <button
                     type="button"
                     onClick={onOpenPartnerPortal}
-                    className="px-6 py-3 text-sm font-bold text-white bg-[#0B57C2] hover:bg-[#0D2F62] rounded-xl cursor-pointer"
+                    className="px-6 py-3 text-sm font-bold text-white bg-[#0A58CA] hover:bg-[#084298] rounded-xl cursor-pointer"
                   >
                     الدخول لبوابة المعرض
                   </button>
@@ -531,7 +531,7 @@ export function RegisterHubPage({
                   <div>
                     <label
                       htmlFor="prt-shop-name"
-                      className="block text-xs font-medium text-[#5B626D] mb-1.5"
+                      className="block text-xs font-medium text-[#4F637D] mb-1.5"
                     >
                       اسم المعرض / محل السباكة
                     </label>
@@ -541,13 +541,13 @@ export function RegisterHubPage({
                       value={shopName}
                       onChange={(e) => setShopName(e.target.value)}
                       placeholder="مثال: معرض النور للأدوات الصحية"
-                      className="w-full h-11 px-3.5 bg-[#F8FAFF] border border-[#D9E4F5] rounded-xl text-sm focus:bg-white focus:border-[#0B57C2]"
+                      className="w-full h-11 px-3.5 bg-[#F6F9FD] border border-[#D7E2EE] rounded-xl text-sm focus:bg-white focus:border-[#0A58CA]"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="prt-owner-name"
-                      className="block text-xs font-medium text-[#5B626D] mb-1.5"
+                      className="block text-xs font-medium text-[#4F637D] mb-1.5"
                     >
                       اسم المالك أو المسؤول
                     </label>
@@ -557,7 +557,7 @@ export function RegisterHubPage({
                       value={ownerName}
                       onChange={(e) => setOwnerName(e.target.value)}
                       placeholder="الاسم الكامل"
-                      className="w-full h-11 px-3.5 bg-[#F8FAFF] border border-[#D9E4F5] rounded-xl text-sm focus:bg-white focus:border-[#0B57C2]"
+                      className="w-full h-11 px-3.5 bg-[#F6F9FD] border border-[#D7E2EE] rounded-xl text-sm focus:bg-white focus:border-[#0A58CA]"
                     />
                   </div>
                 </div>
@@ -566,7 +566,7 @@ export function RegisterHubPage({
                   <div>
                     <label
                       htmlFor="prt-phone"
-                      className="block text-xs font-medium text-[#5B626D] mb-1.5"
+                      className="block text-xs font-medium text-[#4F637D] mb-1.5"
                     >
                       رقم الموبايل / واتساب
                     </label>
@@ -577,13 +577,13 @@ export function RegisterHubPage({
                       value={prtPhone}
                       onChange={(e) => setPrtPhone(e.target.value)}
                       placeholder="01012345678"
-                      className="w-full h-11 px-3.5 bg-[#F8FAFF] border border-[#D9E4F5] rounded-xl text-sm text-right tabular-nums focus:bg-white focus:border-[#0B57C2]"
+                      className="w-full h-11 px-3.5 bg-[#F6F9FD] border border-[#D7E2EE] rounded-xl text-sm text-right tabular-nums focus:bg-white focus:border-[#0A58CA]"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="prt-gov"
-                      className="block text-xs font-medium text-[#5B626D] mb-1.5"
+                      className="block text-xs font-medium text-[#4F637D] mb-1.5"
                     >
                       المحافظة
                     </label>
@@ -591,7 +591,7 @@ export function RegisterHubPage({
                       id="prt-gov"
                       value={prtGov}
                       onChange={(e) => setPrtGov(e.target.value as GovernorateOption)}
-                      className="w-full h-11 px-3 bg-[#F8FAFF] border border-[#D9E4F5] rounded-xl text-sm cursor-pointer"
+                      className="w-full h-11 px-3 bg-[#F6F9FD] border border-[#D7E2EE] rounded-xl text-sm cursor-pointer"
                     >
                       {GOVERNORATE_OPTIONS.map((g) => (
                         <option key={g} value={g}>
@@ -606,7 +606,7 @@ export function RegisterHubPage({
                   <div>
                     <label
                       htmlFor="prt-address"
-                      className="block text-xs font-medium text-[#5B626D] mb-1.5"
+                      className="block text-xs font-medium text-[#4F637D] mb-1.5"
                     >
                       عنوان المعرض بالتفصيل
                     </label>
@@ -616,13 +616,13 @@ export function RegisterHubPage({
                       value={prtAddress}
                       onChange={(e) => setPrtAddress(e.target.value)}
                       placeholder="المدينة والشارع"
-                      className="w-full h-11 px-3.5 bg-[#F8FAFF] border border-[#D9E4F5] rounded-xl text-sm focus:bg-white focus:border-[#0B57C2]"
+                      className="w-full h-11 px-3.5 bg-[#F6F9FD] border border-[#D7E2EE] rounded-xl text-sm focus:bg-white focus:border-[#0A58CA]"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="prt-reg-no"
-                      className="block text-xs font-medium text-[#5B626D] mb-1.5"
+                      className="block text-xs font-medium text-[#4F637D] mb-1.5"
                     >
                       السجل التجاري (اختياري)
                     </label>
@@ -633,7 +633,7 @@ export function RegisterHubPage({
                       value={commercialReg}
                       onChange={(e) => setCommercialReg(e.target.value)}
                       placeholder="رقم السجل التجاري"
-                      className="w-full h-11 px-3.5 bg-[#F8FAFF] border border-[#D9E4F5] rounded-xl text-sm text-right tabular-nums focus:bg-white focus:border-[#0B57C2]"
+                      className="w-full h-11 px-3.5 bg-[#F6F9FD] border border-[#D7E2EE] rounded-xl text-sm text-right tabular-nums focus:bg-white focus:border-[#0A58CA]"
                     />
                   </div>
                 </div>
@@ -642,7 +642,7 @@ export function RegisterHubPage({
                   <div>
                     <label
                       htmlFor="prt-username"
-                      className="block text-xs font-semibold text-[#0A1F4D] mb-1.5"
+                      className="block text-xs font-semibold text-[#0B2545] mb-1.5"
                     >
                       اسم المستخدم للدخول (إنجليزي)
                     </label>
@@ -654,13 +654,13 @@ export function RegisterHubPage({
                       value={prtUsername}
                       onChange={(e) => setPrtUsername(e.target.value)}
                       placeholder="مثال: elnour_shop"
-                      className="w-full h-11 px-3.5 bg-white border border-[#D9E4F5] rounded-xl text-sm text-right"
+                      className="w-full h-11 px-3.5 bg-white border border-[#D7E2EE] rounded-xl text-sm text-right"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="prt-password"
-                      className="block text-xs font-semibold text-[#0A1F4D] mb-1.5"
+                      className="block text-xs font-semibold text-[#0B2545] mb-1.5"
                     >
                       كلمة المرور (8 أحرف/أرقام على الأقل)
                     </label>
@@ -673,7 +673,7 @@ export function RegisterHubPage({
                         value={prtPassword}
                         onChange={(e) => setPrtPassword(e.target.value)}
                         placeholder="••••••••"
-                        className="w-full h-11 pr-3.5 pl-10 bg-white border border-[#D9E4F5] rounded-xl text-sm text-right"
+                        className="w-full h-11 pr-3.5 pl-10 bg-white border border-[#D7E2EE] rounded-xl text-sm text-right"
                       />
                       <button
                         type="button"
@@ -691,15 +691,15 @@ export function RegisterHubPage({
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-[#F8FAFF] border border-[#D9E4F5] space-y-3">
+                <div className="p-4 rounded-xl bg-[#F6F9FD] border border-[#D7E2EE] space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs sm:text-sm font-bold text-[#0A1F4D]">
+                    <span className="text-xs sm:text-sm font-bold text-[#0B2545]">
                       اتفاقية الشراكة (تُضاف نسبة {DEFAULT_PARTNER_COMMISSION_RATE}% فوق سعر المعرض دون خصم من سعره)
                     </span>
                     <button
                       type="button"
                       onClick={() => setShowPartnerContract(true)}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B57C2] hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0A58CA] hover:underline cursor-pointer"
                     >
                       <FileText className="w-4 h-4" aria-hidden="true" />
                       <span>قراءة الاتفاقية كاملة</span>
@@ -711,7 +711,7 @@ export function RegisterHubPage({
                       type="checkbox"
                       checked={prtAccepted}
                       onChange={(e) => setPrtAccepted(e.target.checked)}
-                      className="w-4 h-4 mt-0.5 accent-[#0B57C2]"
+                      className="w-4 h-4 mt-0.5 accent-[#0A58CA]"
                     />
                     <span>
                       أوافق على بنود اتفاقية الشراكة وتوريد الخامات مع شركة الماسة، وأقرّ
@@ -729,7 +729,7 @@ export function RegisterHubPage({
                 <button
                   type="submit"
                   disabled={prtBusy}
-                  className="w-full h-12 inline-flex items-center justify-center gap-2 text-sm sm:text-base font-bold text-white bg-[#0B57C2] hover:bg-[#0D2F62] rounded-xl cursor-pointer disabled:opacity-60"
+                  className="w-full h-12 inline-flex items-center justify-center gap-2 text-sm sm:text-base font-bold text-white bg-[#0A58CA] hover:bg-[#084298] rounded-xl cursor-pointer disabled:opacity-60"
                 >
                   {prtBusy && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>
