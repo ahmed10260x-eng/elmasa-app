@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { BotSettings } from './BotSettings';
 import { SimpleBoard } from './SimpleBoard';
 import { isCounted } from '../data/services';
 import { AdminBids } from './AdminBids';
@@ -1299,6 +1300,7 @@ export function AdminDashboardPage({
                 <div className="space-y-6">
                   <AdminAddRequest technicians={technicians} />
                   <AdminCustomers orders={orders} />
+                  <BotSettings />
                   <SimpleBoard orders={orders} technicians={technicians} />
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     <div className="p-3.5 rounded-xl bg-[#F7F8FA] border border-[#E2E8F0]">

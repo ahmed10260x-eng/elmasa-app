@@ -54,6 +54,27 @@ async function sendWhatsAppTextMessage(toPhone: string, bodyText: string): Promi
   }
 }
 
+// الأسعار والمناطق اللي الإدارة حفظتها من التطبيق، ولو مش متاحة فالافتراضية
+async function loadBotConfig(): Promise<{ areas: string; prices: string[][] }> {
+  const fallback = {
+    areas: 'المحلة الكبرى وسمنود',
+    prices: [
+      ['كشف تسريب بالكاميرا الحرارية', 'يبدأ من 800'], ['إصلاح تسريب', '300 - 900'],
+      ['تسليك انسداد', '200 - 500'], ['تغيير خلاط أو محبس', '150 - 300'], ['تركيب سخان', '350 - 700'],
+      ['صيانة سخان', '250 - 600'], ['صيانة موتور', '250 - 700'], ['فلتر', '200 - 500'],
+    ],
+  };
+  try {
+    const resp = await fetch('https://firestore.googleapis.com/v1/projects/magnificent-resource-f4flp/databases/ai-studio-309b5851-01f9-4dbd-9629-9c07d4c022e8/documents/bot_config/main?key=AIzaSyBaaMrqGrYScJLXk78P5A3Y1DdF2faQxOw');
+    if (!resp.ok) return fallback;
+    const doc = (await resp.json()) as { fields?: { data?: { stringValue?: string } } };
+    const saved = JSON.parse(doc.fields?.data?.stringValue ?? '');
+    return saved.areas && Array.isArray(saved.prices) ? saved : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (req.method === 'GET') {
     const verifyToken = process.env.WHATSAPP_VERIFY_TOKEN?.trim();
@@ -136,7 +157,9 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   if (apiKey) {
     const ai = new GoogleGenAI({ apiKey });
     const appBaseUrl = (process.env.APP_URL || '').replace(/\/+$/, '');
-    const bookingLink = appBaseUrl ? `${appBaseUrl}/?ai=1` : '';
+    const bookingLink = appBaseUrl ? `${appBaseUrl}/#booking` : '';
+    const config = await loadBotConfig();
+    const priceList = config.prices.map(([name, price]) => `${name}: ${price} ج.`).join(' ');
     const incomingMessages =
       payload?.entry?.flatMap((e) => e.changes ?? []).flatMap((c) => c.value?.messages ?? []) ?? [];
 
@@ -149,10 +172,13 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         const interaction = await ai.interactions.create({
           model: 'gemini-helium',
           store: false,
-          system_instruction: `أنت "مساعد الماسة" لخدمة عملاء شركة "الماسة للخدمات الفنية" للسباكة في مصر. رد بالعامية المصرية المهذبة في جملتين أو ثلاث فقط.
-- كشف تسريبات المياه بالكاميرا الحرارية بدون تكسير: يبدأ من 700 ج.م كحد أدنى للمناطق القريبة فقط (لا تذكر 400 أو 450 أو 900 أبداً)، وللمناطق البعيدة تُضاف المواصلات والأجرة والتأخير حسب المسافة.
-- التسليك وإصلاح التنقيط: 150–450 ج.م (ضمان 30 يوماً)، تركيب السخان: 300–650 ج.م (ضمان 90 يوماً)، الفلاتر: 180–500 ج.م.
-- ممنوع الرد بالإنجليزية أو كتابة "Not found".${bookingLink ? `\n- ادعُ العميل لإكمال الحجز الفوري وتسجيل الرقم المرجعي من هذا الرابط: ${bookingLink}` : ''}`,
+          system_instruction: `أنت موظف استقبال في "الماسة للسباكة". رد بالعامية المصرية المهذبة في جملتين أو ثلاث.
+- نخدم ${config.areas} فقط. لو منطقة العميل غير معروفة اسأل عنها أولاً. لو خارج المنطقة اعتذر ولا تعرض ميعاداً ولا سعراً.
+- كل رسالة منفصلة ولا تتذكر ما قبلها، فاطلب من العميل أن يرسل في رسالة واحدة: المنطقة، العطل، الاسم، العنوان، الوقت المناسب.
+- أسعار المصنعية تقريبية (من - إلى) وبدون خامات، والسعر النهائي بعد المعاينة:
+  ${priceList}
+- لا تؤكد أي ميعاد. قل: "هنكلمك نأكد الميعاد". لا تؤلف أسعاراً أو ضمانات غير المذكورة.
+- لو ذكر ريحة غاز: يقفل المحبس ويفتح الشبابيك ويتصل بطوارئ الغاز 129.${bookingLink ? `\n- رابط تسجيل الطلب: ${bookingLink}` : ''}`,
           input: textBody,
           generation_config: {
             thinking_level: 'minimal',
