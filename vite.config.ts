@@ -13,7 +13,9 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [
-          'icon.svg',
+          'logo.png',
+          'privacy.html',
+          'delete-account.html',
           'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
@@ -27,8 +29,8 @@ export default defineConfig(() => {
             'سباكة هندسية وكشف تسريبات بالكاميرا الحرارية بدون تكسير وتأسيس وتشطيب الحمامات والمطابخ والسخانات وفلاتر المياه في الغربية والدقهلية.',
           lang: 'ar',
           dir: 'rtl',
-          theme_color: '#0A58CA',
-          background_color: '#071E45',
+          theme_color: '#0B57C2',
+          background_color: '#F1F6FD',
           display: 'standalone',
           start_url: '/',
           scope: '/',
@@ -55,7 +57,7 @@ export default defineConfig(() => {
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [/^\/api\//, /\.html$/, /^\/\.well-known\//],
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,jpg}'],
           runtimeCaching: [
             {
@@ -121,17 +123,6 @@ export default defineConfig(() => {
       dedupe: ['react', 'react-dom'],
       alias: {
         '@': path.resolve(__dirname, '.'),
-      },
-    },
-    build: {
-      rollupOptions: {
-        output: {
-          manualChunks(id: string) {
-            if (id.includes('node_modules/firebase')) return 'vendor-firebase';
-            if (id.includes('node_modules/lucide-react')) return 'vendor-icons';
-            return undefined;
-          },
-        },
       },
     },
     server: {

@@ -336,32 +336,32 @@ export const ListScannerModal: React.FC<ListScannerModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#0B2545]/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden"
+      className="fixed inset-0 z-50 bg-[#0A1F4D]/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label="تصوير وتسعير كشف السباك"
       onClick={onClose}
     >
       <div
-        className="bg-white border border-[#D7E2EE] rounded-t-3xl sm:rounded-2xl w-full max-w-full sm:max-w-3xl max-h-[92dvh] overflow-y-auto overflow-x-hidden p-4 sm:p-6 shadow-xl box-border"
+        className="bg-white border border-[#D9E4F5] rounded-t-3xl sm:rounded-2xl w-full max-w-full sm:max-w-3xl max-h-[92dvh] overflow-y-auto overflow-x-hidden p-4 sm:p-6 shadow-xl box-border"
         onClick={(e) => e.stopPropagation()}
       >
         <div
-          className="w-10 h-1 rounded-full bg-[#D7E2EE] mx-auto mb-3 sm:hidden"
+          className="w-10 h-1 rounded-full bg-[#D9E4F5] mx-auto mb-3 sm:hidden"
           aria-hidden="true"
         />
 
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 pb-3 mb-4 border-b border-[#D7E2EE]">
+        <div className="flex items-start justify-between gap-3 pb-3 mb-4 border-b border-[#D9E4F5]">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#0A58CA]/12 text-[#0A58CA] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#0B57C2]/12 text-[#0B57C2] flex items-center justify-center shrink-0">
               <Sparkles className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-base sm:text-lg font-extrabold text-[#0B2545] leading-snug">
+              <h2 className="text-base sm:text-lg font-extrabold text-[#0A1F4D] leading-snug">
                 صوّر كشف السباك وسعّره فوراً
               </h2>
-              <p className="text-xs text-[#4F637D]">
+              <p className="text-xs text-[#5B626D]">
                 ارفع صورة الورقة وسيقوم الذكاء الاصطناعي بقراءة الأصناف وتسعيرها تلقائياً من المعارض المتاحة
               </p>
             </div>
@@ -369,7 +369,7 @@ export const ListScannerModal: React.FC<ListScannerModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-9 h-9 rounded-lg hover:bg-[#EEF4FB] flex items-center justify-center text-[#4F637D] shrink-0 cursor-pointer"
+            className="w-9 h-9 rounded-lg hover:bg-[#F1F6FD] flex items-center justify-center text-[#5B626D] shrink-0 cursor-pointer"
             aria-label="إغلاق"
           >
             <X className="w-5 h-5" />
@@ -378,7 +378,7 @@ export const ListScannerModal: React.FC<ListScannerModalProps> = ({
 
         <div className="space-y-4">
           {/* Upload / Camera Zone */}
-          <div className="p-4 rounded-2xl bg-[#F6F9FD] border border-dashed border-[#0A58CA]/45 space-y-3">
+          <div className="p-4 rounded-2xl bg-[#F8FAFF] border border-dashed border-[#0B57C2]/45 space-y-3">
             <input
               ref={cameraRef}
               type="file"
@@ -408,13 +408,13 @@ export const ListScannerModal: React.FC<ListScannerModalProps> = ({
                 <img
                   src={imagePreview}
                   alt="معاينة كشف السباك"
-                  className="w-full sm:w-44 h-44 object-contain rounded-xl bg-white border border-[#D7E2EE]"
+                  className="w-full sm:w-44 h-44 object-contain rounded-xl bg-white border border-[#D9E4F5]"
                 />
                 <div className="flex-1 w-full space-y-2.5 text-center sm:text-right">
-                  <p className="text-xs sm:text-sm font-bold text-[#0B2545]">
+                  <p className="text-xs sm:text-sm font-bold text-[#0A1F4D]">
                     تم تجهيز صورة الكشف بنجاح
                   </p>
-                  <p className="text-xs text-[#4F637D]">
+                  <p className="text-xs text-[#5B626D]">
                     تأكد أن الخط واضح وأن الورقة غير مائلة، ثم اضغط على «قراءة وتسعير الكشف».
                   </p>
                   <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
@@ -422,7 +422,7 @@ export const ListScannerModal: React.FC<ListScannerModalProps> = ({
                       type="button"
                       disabled={scanning}
                       onClick={() => void handleScan()}
-                      className="h-11 px-5 rounded-xl bg-[#0A58CA] hover:bg-[#084298] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                      className="h-11 px-5 rounded-xl bg-[#0B57C2] hover:bg-[#0D2F62] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
                     >
                       {scanning ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -435,7 +435,7 @@ export const ListScannerModal: React.FC<ListScannerModalProps> = ({
                       type="button"
                       disabled={scanning}
                       onClick={resetAll}
-                      className="h-11 px-4 rounded-xl bg-white border border-[#D7E2EE] text-xs font-bold text-[#4F637D] hover:text-[#0B2545] cursor-pointer"
+                      className="h-11 px-4 rounded-xl bg-white border border-[#D9E4F5] text-xs font-bold text-[#5B626D] hover:text-[#0A1F4D] cursor-pointer"
                     >
                       تغيير الصورة
                     </button>
@@ -444,12 +444,12 @@ export const ListScannerModal: React.FC<ListScannerModalProps> = ({
               </div>
             ) : (
               <div className="py-5 text-center space-y-3">
-                <FileText className="w-10 h-10 text-[#0A58CA]/55 mx-auto" />
+                <FileText className="w-10 h-10 text-[#0B57C2]/55 mx-auto" />
                 <div className="space-y-1">
-                  <p className="text-sm font-extrabold text-[#0B2545]">
+                  <p className="text-sm font-extrabold text-[#0A1F4D]">
                     عندك كشف خامات مكتوب على ورقة؟
                   </p>
-                  <p className="text-xs text-[#4F637D] max-w-md mx-auto">
+                  <p className="text-xs text-[#5B626D] max-w-md mx-auto">
                     صوّر الورقة بالكاميرا أو اخترها من المعرض وهنحوّلها لك لقائمة أصناف بأسعارها الفورية من المعارض المعتمدة.
                   </p>
                 </div>
@@ -457,7 +457,7 @@ export const ListScannerModal: React.FC<ListScannerModalProps> = ({
                   <button
                     type="button"
                     onClick={() => cameraRef.current?.click()}
-                    className="h-11 px-5 rounded-xl bg-[#0A58CA] hover:bg-[#084298] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
+                    className="h-11 px-5 rounded-xl bg-[#0B57C2] hover:bg-[#0D2F62] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
                   >
                     <Camera className="w-4 h-4" />
                     <span>تصوير بالكاميرا</span>
@@ -465,7 +465,7 @@ export const ListScannerModal: React.FC<ListScannerModalProps> = ({
                   <button
                     type="button"
                     onClick={() => galleryRef.current?.click()}
-                    className="h-11 px-5 rounded-xl bg-white border border-[#0A58CA]/40 text-[#0A58CA] hover:bg-[#0A58CA]/5 text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
+                    className="h-11 px-5 rounded-xl bg-white border border-[#0B57C2]/40 text-[#0B57C2] hover:bg-[#0B57C2]/5 text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
                   >
                     <ImagePlus className="w-4 h-4" />
                     <span>اختيار صورة من الجهاز</span>
@@ -494,7 +494,7 @@ export const ListScannerModal: React.FC<ListScannerModalProps> = ({
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
-                <span className="text-[#0B2545]">
+                <span className="text-[#0A1F4D]">
                   تم استخراج {rows.length} صنف من الكشف:
                 </span>
                 <div className="flex items-center gap-2 tabular-nums">
@@ -509,7 +509,7 @@ export const ListScannerModal: React.FC<ListScannerModalProps> = ({
                 </div>
               </div>
 
-              <div className="border border-[#D7E2EE] rounded-2xl divide-y divide-[#E6EEF7] overflow-hidden">
+              <div className="border border-[#D9E4F5] rounded-2xl divide-y divide-[#F1EEE6] overflow-hidden">
                 {rows.map((row) => {
                   const matched = row.matchedProductId
                     ? productById.get(row.matchedProductId)
@@ -525,10 +525,10 @@ export const ListScannerModal: React.FC<ListScannerModalProps> = ({
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="text-sm font-extrabold text-[#0B2545]">
+                          <p className="text-sm font-extrabold text-[#0A1F4D]">
                             {row.name}
                           </p>
-                          <p className="text-[11px] text-[#4F637D]">
+                          <p className="text-[11px] text-[#5B626D]">
                             المطلوب في الورقة: {row.quantity} {row.unit}
                             {row.notes ? ` · ${row.notes}` : ''}
                           </p>
@@ -537,7 +537,7 @@ export const ListScannerModal: React.FC<ListScannerModalProps> = ({
                           type="button"
                           onClick={() => handleRemoveRow(row.rowId)}
                           aria-label={`حذف ${row.name}`}
-                          className="w-7 h-7 rounded-lg text-[#4F637D] hover:text-[#B91C1C] hover:bg-red-50 flex items-center justify-center shrink-0 cursor-pointer"
+                          className="w-7 h-7 rounded-lg text-[#5B626D] hover:text-[#B91C1C] hover:bg-red-50 flex items-center justify-center shrink-0 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -552,9 +552,9 @@ export const ListScannerModal: React.FC<ListScannerModalProps> = ({
                               matchedProductId: e.target.value,
                             })
                           }
-                          className={`h-9 px-2.5 rounded-lg text-xs border bg-[#F6F9FD] ${
+                          className={`h-9 px-2.5 rounded-lg text-xs border bg-[#F8FAFF] ${
                             matched
-                              ? 'border-[#0A58CA]/40 text-[#0B2545] font-semibold'
+                              ? 'border-[#0B57C2]/40 text-[#0A1F4D] font-semibold'
                               : 'border-[#FCD34D] text-[#92400E]'
                           }`}
                         >
@@ -580,12 +580,12 @@ export const ListScannerModal: React.FC<ListScannerModalProps> = ({
                             })
                           }
                           aria-label={`كمية ${row.name}`}
-                          className="h-9 px-2.5 rounded-lg border border-[#D7E2EE] bg-white text-xs text-center font-bold tabular-nums"
+                          className="h-9 px-2.5 rounded-lg border border-[#D9E4F5] bg-white text-xs text-center font-bold tabular-nums"
                         />
 
                         <div className="text-left sm:text-center text-xs font-extrabold tabular-nums">
                           {matched ? (
-                            <span className="text-[#0A58CA]">
+                            <span className="text-[#0B57C2]">
                               {lineTotal.toLocaleString('ar-EG')} ج.م
                             </span>
                           ) : (
@@ -599,7 +599,7 @@ export const ListScannerModal: React.FC<ListScannerModalProps> = ({
               </div>
 
               {/* Total & Actions */}
-              <div className="bg-[#0B2545] text-white rounded-2xl p-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="bg-[#0A1F4D] text-white rounded-2xl p-4 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-[11px] text-white/75">
                     الإجمالي التقديري للأصناف المتاحة بالمعارض
@@ -621,7 +621,7 @@ export const ListScannerModal: React.FC<ListScannerModalProps> = ({
                   type="button"
                   disabled={pricingSummary.matchedCount === 0}
                   onClick={handleAddAllToCart}
-                  className="h-11 px-4 rounded-xl bg-[#0A58CA] hover:bg-[#084298] disabled:opacity-50 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="h-11 px-4 rounded-xl bg-[#0B57C2] hover:bg-[#0D2F62] disabled:opacity-50 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <ShoppingCart className="w-4 h-4" />
                   <span>إضافة المتاح للفاتورة</span>
@@ -629,7 +629,7 @@ export const ListScannerModal: React.FC<ListScannerModalProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleCopySummary()}
-                  className="h-11 px-4 rounded-xl bg-[#EEF4FB] hover:bg-[#D7E2EE] text-[#0B2545] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="h-11 px-4 rounded-xl bg-[#F1F6FD] hover:bg-[#D9E4F5] text-[#0A1F4D] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {copied ? (
                     <>

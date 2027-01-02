@@ -87,7 +87,7 @@ export function MyRequestsModal({
   const getStatusTextClass = (status: RequestStatus) => {
     if (status === 'completed') return 'text-[#047857]';
     if (status === 'assigned') return 'text-[#0369A1]';
-    if (status === 'confirmed') return 'text-[#0A58CA]';
+    if (status === 'confirmed') return 'text-[#0B57C2]';
     if (status === 'cancelled') return 'text-[#B91C1C]';
     return 'text-[#B45309]';
   };

@@ -10,6 +10,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -27,6 +28,7 @@ import {
   OperationType,
 } from '../firebase';
 import { User } from 'firebase/auth';
+import { decodeMeta, encodeMeta, titleWithBrand } from '../data/productMeta';
 import {
   AdminAccount,
   AdminPermissions,
@@ -72,6 +74,7 @@ import {
   Technician,
   TechnicianReview,
   WHATSAPP_INTL,
+  techSplit,
 } from '../data/services';
 
 const REQUESTS_COLLECTION = 'service_requests';
@@ -646,7 +649,7 @@ export async function assignTechnicianToRequestInFirestore(
   if (typeof agreedPrice === 'number' && agreedPrice > 0) {
     const rate = technician?.commissionRate ?? order.commissionRate ?? DEFAULT_COMMISSION_RATE;
     const clampedRate = Math.min(60, Math.max(0, rate));
-    const { appShare: share } = extractBaseAndMarkup(agreedPrice, clampedRate);
+    const { appShare: share } = techSplit(agreedPrice, clampedRate);
     reqUpdate.jobAmount = agreedPrice;
     reqUpdate.commissionRate = clampedRate;
     reqUpdate.companyShare = share;
@@ -694,7 +697,7 @@ export async function updateOrderFinancialsInFirestore(
   const path = `${REQUESTS_COLLECTION}/${orderId}`;
   const amount = Math.max(0, Number(input.jobAmount) || 0);
   const rate = Math.min(60, Math.max(0, Number(input.commissionRate) || 0));
-  const { appShare: companyShare } = extractBaseAndMarkup(amount, rate);
+  const { appShare: companyShare } = techSplit(amount, rate);
 
   try {
     await updateDoc(doc(db, REQUESTS_COLLECTION, orderId), {
@@ -2115,7 +2118,7 @@ function mapMerchantProductDoc(id: string, data: Record<string, unknown>): Merch
     governorate: (data.governorate as GovernorateOption) ?? 'الغربية والدقهلية',
     category: (data.category as ProductCategory) ?? 'أخرى',
     title: String(data.title ?? ''),
-    description: String(data.description ?? ''),
+    ...decodeMeta(data.description),
     unit: String(data.unit ?? 'قطعة'),
     price: typeof data.price === 'number' ? data.price : 0,
     stockQuantity:
@@ -2207,6 +2210,8 @@ export async function createMerchantProduct(input: {
   category: ProductCategory;
   title: string;
   description: string;
+  brand?: string;
+  catalogKey?: string;
   unit: string;
   price: number;
   stockQuantity?: number;
@@ -2229,7 +2234,7 @@ export async function createMerchantProduct(input: {
     governorate: input.partner.governorate,
     category: input.category,
     title: clamp(input.title, 140),
-    description: clamp(input.description, 400),
+    description: encodeMeta(input.description, input.brand, input.catalogKey),
     unit: clamp(input.unit, 40) || 'قطعة',
     price,
     available: input.available ?? true,
@@ -2261,7 +2266,7 @@ export async function createMerchantProduct(input: {
     governorate: payload.governorate as GovernorateOption,
     category: payload.category as ProductCategory,
     title: payload.title as string,
-    description: payload.description as string,
+    ...decodeMeta(payload.description),
     unit: payload.unit as string,
     price,
     stockQuantity: cleanQty,
@@ -2278,6 +2283,8 @@ export async function updateMerchantProduct(
     category: ProductCategory;
     title: string;
     description: string;
+    brand?: string;
+    catalogKey?: string;
     unit: string;
     price: number;
     stockQuantity?: number | null;
@@ -2290,7 +2297,7 @@ export async function updateMerchantProduct(
   const updatePayload: Record<string, unknown> = {
     category: patch.category,
     title: clamp(patch.title, 140),
-    description: clamp(patch.description, 400),
+    description: encodeMeta(patch.description, patch.brand, patch.catalogKey),
     unit: clamp(patch.unit, 40) || 'قطعة',
     price: Math.max(1, Math.min(5000000, Math.round(Number(patch.price) || 0))),
     available: Boolean(patch.available),
@@ -2606,7 +2613,7 @@ export async function createStoreOrder(input: {
     partnerAuthUid: clamp(input.product.partnerAuthUid, 128),
     shopName: clamp(input.product.shopName, 120),
     productId: clamp(input.product.id, 128),
-    productTitle: clamp(input.product.title, 140),
+    productTitle: clamp(titleWithBrand(input.product), 140),
     unit: clamp(input.product.unit, 40),
     unitPrice: input.product.price,
     quantity: qty,
@@ -2647,7 +2654,7 @@ export async function createStoreOrder(input: {
     partnerId: clamp(input.product.partnerId, 128),
     partnerAuthUid: clamp(input.product.partnerAuthUid, 128),
     shopName: clamp(input.product.shopName, 120),
-    productTitle: clamp(input.product.title, 140),
+    productTitle: clamp(titleWithBrand(input.product), 140),
     quantity: qty,
     totalAmount,
     status: 'new' as StoreOrderStatus,
@@ -2751,7 +2758,7 @@ export async function createStoreInvoiceOrders(input: {
       partnerAuthUid: clamp(item.product.partnerAuthUid, 128),
       shopName: clamp(item.product.shopName, 120),
       productId: clamp(item.product.id, 128),
-      productTitle: clamp(item.product.title, 140),
+      productTitle: clamp(titleWithBrand(item.product), 140),
       unit: clamp(item.product.unit, 40),
       unitPrice: item.product.price,
       quantity: qty,
@@ -2787,7 +2794,7 @@ export async function createStoreInvoiceOrders(input: {
       partnerId: clamp(item.product.partnerId, 128),
       partnerAuthUid: clamp(item.product.partnerAuthUid, 128),
       shopName: clamp(item.product.shopName, 120),
-      productTitle: clamp(item.product.title, 140),
+      productTitle: clamp(titleWithBrand(item.product), 140),
       quantity: qty,
       totalAmount,
       status: 'new' as StoreOrderStatus,
@@ -3082,30 +3089,141 @@ export async function updateStoreOrderStatus(
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
+
+  // إلغاء طلب كان مقبولاً: رجّع الكمية للمخزون
+  if (status === 'cancelled' && order.status !== 'cancelled' && order.saleRecorded) {
+    await adjustProductStock(order.productId, order.quantity);
+  }
+}
+
+export async function setProductStock(productId: string, qty: number, add: boolean): Promise<number> {
+  const productRef = doc(db, MERCHANT_PRODUCTS_COLLECTION, productId);
+  return runTransaction(db, async (tx) => {
+    const current = Number((await tx.get(productRef)).data()?.stockQuantity) || 0;
+    const next = Math.max(0, Math.min(100000, Math.round(add ? current + qty : qty)));
+    tx.update(productRef, { stockQuantity: next, updatedAt: serverTimestamp() });
+    return next;
+  });
+}
+
+async function adjustProductStock(productId: string, delta: number): Promise<void> {
+  try {
+    const productRef = doc(db, MERCHANT_PRODUCTS_COLLECTION, productId);
+    await runTransaction(db, async (tx) => {
+      const stock = (await tx.get(productRef)).data()?.stockQuantity;
+      if (typeof stock !== 'number') return;
+      tx.update(productRef, {
+        stockQuantity: Math.max(0, Math.min(100000, stock + delta)),
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    // حالة الطلب اتحفظت بالفعل، فلا نُفشل العملية بسبب المخزون
+    console.warn('Stock update failed', error);
+  }
 }
 
 export async function confirmStoreOrderAndRecordSale(
   order: StoreOrder,
   partner: Partner
-): Promise<PartnerSale> {
-  const sale = await createPartnerSale({
-    partner,
-    customerName: order.customerName,
-    invoiceRef: order.referenceCode,
-    description: `${order.productTitle} × ${order.quantity} ${order.unit}`,
-    saleDate: new Date().toISOString().slice(0, 10),
-    saleAmount: order.totalAmount,
-    status: 'pending_approval',
-  });
+): Promise<PartnerSale | null> {
+  const orderRef = doc(db, STORE_ORDERS_COLLECTION, order.id);
+  const trackingRef = doc(db, STORE_TRACKING_COLLECTION, order.referenceCode);
+  const deterministicSaleId = `ps_sto_${order.id}`;
+  const saleRef = doc(db, PARTNER_SALES_COLLECTION, deterministicSaleId);
+
+  let alreadyRecorded = order.saleRecorded;
+  let saleAlreadyExists = false;
+  let alreadyConfirmed = order.status === 'confirmed';
 
   try {
+    const [orderSnap, saleSnap] = await Promise.all([
+      getDoc(orderRef),
+      getDoc(saleRef),
+    ]);
+    if (orderSnap.exists()) {
+      const data = orderSnap.data();
+      if (data.saleRecorded === true) {
+        alreadyRecorded = true;
+      }
+      if (data.status === 'confirmed') {
+        alreadyConfirmed = true;
+      }
+    }
+    if (saleSnap.exists()) {
+      saleAlreadyExists = true;
+    }
+  } catch {
+    // Proceed to atomic batch; deterministic sale ID prevents duplicate creation under rules
+  }
+
+  if (alreadyRecorded && alreadyConfirmed) {
+    return null;
+  }
+
+  let createdSale: PartnerSale | null = null;
+  try {
     const batch = writeBatch(db);
-    batch.update(doc(db, STORE_ORDERS_COLLECTION, order.id), {
+
+    if (!alreadyRecorded && !saleAlreadyExists) {
+      const referenceCode = generateRefCode('PT');
+      const saleDate = new Date().toISOString().slice(0, 10);
+      const amount = Math.max(0, Math.min(10000000, Number(order.totalAmount) || 0));
+      const rate = Math.min(50, Math.max(0, partner.commissionRate));
+      const { appShare: companyShare } = extractBaseAndMarkup(amount, rate);
+      const rawShopName = clamp(partner.shopName, 120);
+      const rawOwnerName = clamp(partner.ownerName, 100);
+      const rawCustomerName = clamp(order.customerName, 100);
+      const description = clamp(`${order.productTitle} × ${order.quantity} ${order.unit}`, 400);
+      const invoiceRef = clamp(order.referenceCode, 60);
+
+      const salePayload: Record<string, unknown> = {
+        referenceCode,
+        partnerId: partner.id,
+        shopName: rawShopName.length >= 2 ? rawShopName : 'المعرض',
+        ownerName: rawOwnerName.length >= 2 ? rawOwnerName : 'المعرض',
+        customerName: rawCustomerName.length >= 2 ? rawCustomerName : 'عميل',
+        invoiceRef,
+        description,
+        saleDate,
+        saleAmount: amount,
+        commissionRate: rate,
+        companyShare,
+        status: 'pending_approval' as PartnerSaleStatus,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (partner.authUid) {
+        salePayload.partnerAuthUid = clamp(partner.authUid, 128);
+      }
+
+      batch.set(saleRef, salePayload);
+
+      createdSale = {
+        id: deterministicSaleId,
+        referenceCode,
+        partnerId: partner.id,
+        partnerAuthUid: partner.authUid,
+        shopName: salePayload.shopName as string,
+        ownerName: salePayload.ownerName as string,
+        customerName: salePayload.customerName as string,
+        invoiceRef,
+        description,
+        saleDate,
+        saleAmount: amount,
+        commissionRate: rate,
+        companyShare,
+        status: 'pending_approval',
+        createdAt: new Date().toISOString(),
+      };
+    }
+
+    batch.update(orderRef, {
       status: 'confirmed' as StoreOrderStatus,
       saleRecorded: true,
       updatedAt: serverTimestamp(),
     });
-    batch.update(doc(db, STORE_TRACKING_COLLECTION, order.referenceCode), {
+    batch.update(trackingRef, {
       status: 'confirmed' as StoreOrderStatus,
       updatedAt: serverTimestamp(),
     });
@@ -3113,7 +3231,12 @@ export async function confirmStoreOrderAndRecordSale(
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${STORE_ORDERS_COLLECTION}/${order.id}`);
   }
-  return sale;
+
+  // خصم الكمية المباعة من المخزون مرة واحدة فقط (عند التسجيل الفعلي الأول)
+  if (createdSale) {
+    await adjustProductStock(order.productId, -order.quantity);
+  }
+  return createdSale;
 }
 
 export async function fetchPublicMerchantReviews(): Promise<MerchantReview[]> {
@@ -3306,7 +3429,7 @@ export async function completeOrderByTechnician(
     typeof order.commissionRate === 'number'
       ? order.commissionRate
       : Math.min(60, Math.max(0, Number(commissionRate) || DEFAULT_COMMISSION_RATE));
-  const { appShare: companyShare } = extractBaseAndMarkup(cleanAmount, cleanRate);
+  const { appShare: companyShare } = techSplit(cleanAmount, cleanRate);
 
   try {
     const batch = writeBatch(db);
@@ -3512,24 +3635,23 @@ function generatePartnerInvoiceCode(): string {
   return `INV-${year}-${suffix}`;
 }
 
-export async function createPartnerInvoiceAndSale(input: {
+export async function createPartnerDirectInvoice(input: {
   partner: Partner;
   customerName: string;
   customerPhone?: string;
   paymentMethod: StorePaymentMethod;
   notes?: string;
   items: PartnerInvoiceLine[];
-}): Promise<{ invoice: PartnerInvoice; sale: PartnerSale }> {
+}): Promise<{ invoice: PartnerInvoice }> {
   const invId = `pinv_${Date.now()}_${Math.floor(100 + Math.random() * 900)}`;
-  const saleId = `ps_inv_${invId}`;
+  // فاتورة المحل مالهاش نسبة: لا يتسجل بيع، و saleId علامة بس (مطلوب في قواعد البيانات)
+  const saleId = `none_${invId}`;
   const invoiceCode = generatePartnerInvoiceCode();
-  const saleRefCode = generateRefCode('PT');
   const authUid = input.partner.authUid ?? auth.currentUser?.uid ?? '';
   const cleanShopPhone = normalizePhoneForStorage(input.partner.phone ?? '');
   const cleanCustPhone = normalizePhoneForStorage(input.customerPhone ?? '');
   const cleanCustName = clamp(input.customerName, 100);
   const cleanShopName = clamp(input.partner.shopName, 120);
-  const cleanOwnerName = clamp(input.partner.ownerName, 100);
   const cleanNotes = clamp(input.notes ?? '', 400);
 
   const cleanedItems: PartnerInvoiceLine[] = input.items.slice(0, 60).map((line) => {
@@ -3547,17 +3669,7 @@ export async function createPartnerInvoiceAndSale(input: {
   });
 
   const totalAmount = cleanedItems.reduce((sum, item) => sum + item.lineTotal, 0);
-  const rate = Math.min(50, Math.max(0, Number(input.partner.commissionRate) || DEFAULT_PARTNER_COMMISSION_RATE));
-  const { appShare: companyShare } = extractBaseAndMarkup(totalAmount, rate);
-  const todayIso = new Date().toISOString().slice(0, 10);
   const nowIso = new Date().toISOString();
-
-  const saleDescription = clamp(
-    cleanedItems
-      .map((item) => `${item.title} ×${item.quantity}`)
-      .join('، '),
-    400
-  );
 
   const invoicePayload: Record<string, unknown> = {
     invoiceCode,
@@ -3581,29 +3693,9 @@ export async function createPartnerInvoiceAndSale(input: {
     invoicePayload.customerPhone = cleanCustPhone;
   }
 
-  const salePayload: Record<string, unknown> = {
-    referenceCode: saleRefCode,
-    partnerId: clamp(input.partner.id, 128),
-    partnerAuthUid: clamp(authUid, 128),
-    shopName: cleanShopName,
-    ownerName: cleanOwnerName,
-    customerName: cleanCustName,
-    invoiceRef: invoiceCode,
-    description: saleDescription,
-    saleDate: todayIso,
-    saleAmount: totalAmount,
-    commissionRate: rate,
-    companyShare,
-    status: 'pending_approval' as PartnerSaleStatus,
-    adminNote: `فاتورة مباشرة صادرة من المعرض (${invoiceCode})`,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  };
-
   try {
     const batch = writeBatch(db);
     batch.set(doc(db, PARTNER_INVOICES_COLLECTION, invId), invoicePayload);
-    batch.set(doc(db, PARTNER_SALES_COLLECTION, saleId), salePayload);
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `${PARTNER_INVOICES_COLLECTION}/${invId}`);
@@ -3628,27 +3720,12 @@ export async function createPartnerInvoiceAndSale(input: {
     updatedAt: nowIso,
   };
 
-  const sale: PartnerSale = {
-    id: saleId,
-    referenceCode: saleRefCode,
-    partnerId: salePayload.partnerId as string,
-    partnerAuthUid: salePayload.partnerAuthUid as string,
-    shopName: cleanShopName,
-    ownerName: cleanOwnerName,
-    customerName: cleanCustName,
-    invoiceRef: invoiceCode,
-    description: saleDescription,
-    saleDate: todayIso,
-    saleAmount: totalAmount,
-    commissionRate: rate,
-    companyShare,
-    status: 'pending_approval',
-    adminNote: salePayload.adminNote as string,
-    createdAt: nowIso,
-    updatedAt: nowIso,
-  };
+  // فاتورة المحل بتخصم من المخزون
+  for (const line of input.items) {
+    if (line.productId) await adjustProductStock(line.productId, -line.quantity);
+  }
 
-  return { invoice, sale };
+  return { invoice };
 }
 
 export async function markPartnerInvoicePrinted(invoiceId: string): Promise<void> {
@@ -4151,71 +4228,5 @@ export async function saveCalculatorPricing(
   };
 }
 
-// =====================================
-// Storefront Visibility Toggle (Firestore: app_settings/storefront_visibility)
-// =====================================
 
-const STOREFRONT_VISIBILITY_DOC_ID = 'storefront_visibility';
-const STOREFRONT_VISIBILITY_CACHE_KEY = 'almasa_storefront_visible_v1';
 
-export function readCachedStorefrontVisibility(): boolean {
-  try {
-    const raw = window.localStorage.getItem(STOREFRONT_VISIBILITY_CACHE_KEY);
-    if (raw === 'false') return false;
-    if (raw === 'true') return true;
-  } catch {
-    // ignore storage errors
-  }
-  return true;
-}
-
-function writeCachedStorefrontVisibility(visible: boolean): void {
-  try {
-    window.localStorage.setItem(STOREFRONT_VISIBILITY_CACHE_KEY, visible ? 'true' : 'false');
-  } catch {
-    // ignore storage errors
-  }
-}
-
-export async function fetchStorefrontVisibility(): Promise<boolean> {
-  try {
-    const snap = await getDoc(doc(db, APP_SETTINGS_COLLECTION, STOREFRONT_VISIBILITY_DOC_ID));
-    const visible = snap.exists() ? Boolean(snap.data()?.visible ?? true) : true;
-    writeCachedStorefrontVisibility(visible);
-    return visible;
-  } catch {
-    return readCachedStorefrontVisibility();
-  }
-}
-
-export function subscribeStorefrontVisibility(
-  onData: (visible: boolean) => void
-): () => void {
-  const ref = doc(db, APP_SETTINGS_COLLECTION, STOREFRONT_VISIBILITY_DOC_ID);
-  return onSnapshot(
-    ref,
-    (snap) => {
-      const visible = snap.exists() ? Boolean(snap.data()?.visible ?? true) : true;
-      writeCachedStorefrontVisibility(visible);
-      onData(visible);
-    },
-    () => {
-      onData(readCachedStorefrontVisibility());
-    }
-  );
-}
-
-export async function saveStorefrontVisibility(visible: boolean): Promise<boolean> {
-  const path = `${APP_SETTINGS_COLLECTION}/${STOREFRONT_VISIBILITY_DOC_ID}`;
-  try {
-    await setDoc(doc(db, APP_SETTINGS_COLLECTION, STOREFRONT_VISIBILITY_DOC_ID), {
-      visible: Boolean(visible),
-      updatedAt: serverTimestamp(),
-    });
-    writeCachedStorefrontVisibility(Boolean(visible));
-    return Boolean(visible);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-    throw error;
-  }
-}

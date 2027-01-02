@@ -27,14 +27,14 @@ export function GuestHomePage({
 
   return (
     <main className="flex-1 w-full max-w-xl mx-auto px-4 py-8 space-y-4">
-      <h1 className="text-2xl font-display font-extrabold">أهلاً {guest?.name} 👋</h1>
+      <h1 className="text-2xl font-display font-extrabold">أهلاً {guest?.name} </h1>
       <button type="button" onClick={onNewRequest}
         className="w-full py-4 rounded-xl bg-[#0B57C2] text-white text-base font-bold cursor-pointer">
         + طلب صيانة جديد
       </button>
       <a href="https://wa.me/201097482071" target="_blank" rel="noreferrer"
         className="block w-full py-4 rounded-xl bg-[#15803D] text-white text-base font-bold text-center">
-        💬 كلمنا واتساب
+        كلمنا واتساب
       </a>
       <h2 className="font-bold">طلباتك (اضغط على الطلب تشوف الفني وصورته)</h2>
       {guest?.codes.map((code) => (

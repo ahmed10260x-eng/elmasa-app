@@ -37,11 +37,11 @@ export function TechPhoto({ technicianId, editable = false }: { technicianId: st
       {photo ? (
         <img src={photo} alt="صورة الفني" className="w-16 h-16 rounded-full object-cover border-2 border-[#0B57C2]" />
       ) : (
-        <div className="w-16 h-16 rounded-full bg-[#D9E4F5] grid place-items-center text-2xl">👷</div>
+        <div className="w-16 h-16 rounded-full bg-[#D9E4F5] grid place-items-center text-2xl">فني</div>
       )}
       {editable && (
         <label className="h-11 px-4 rounded-xl bg-[#0B57C2] text-white text-sm font-bold inline-flex items-center cursor-pointer">
-          {photo ? 'غيّر صورتي' : '📷 ضيف صورتك'}
+          {photo ? 'غيّر صورتي' : 'ضيف صورتك'}
           <input type="file" accept="image/*" className="sr-only" onChange={(e) => void pick(e.target.files?.[0])} />
         </label>
       )}

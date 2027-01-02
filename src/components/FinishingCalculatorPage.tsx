@@ -23,7 +23,11 @@ import {
   subscribeCalculatorPricing,
 } from '../services/requestsApi';
 
+import { CALC_ADDONS, CALC_POINTS } from '../data/calculatorExtras';
+import { CalculatorMaterials } from './CalculatorMaterials';
+
 interface FinishingCalculatorPageProps {
+  onOpenStore: () => void;
   onBack: () => void;
   onApplyEstimate: (estimate: BookingEstimate) => void;
 }
@@ -33,7 +37,11 @@ type TargetSpace = 'bathroom' | 'kitchen' | 'both';
 export function FinishingCalculatorPage({
   onBack,
   onApplyEstimate,
+  onOpenStore,
 }: FinishingCalculatorPageProps) {
+  const [mode, setMode] = useState<'rooms' | 'points'>('rooms');
+  const [points, setPoints] = useState<Record<string, number>>({});
+  const [addons, setAddons] = useState<string[]>([]);
   const [space, setSpace] = useState<TargetSpace>('bathroom');
   const [scope, setScope] = useState<FinishScope>('full_finishing');
   const [propertyType, setPropertyType] = useState<PropertyType>('apartment');
@@ -53,13 +61,19 @@ export function FinishingCalculatorPage({
   }, []);
 
   const calculation = useMemo(() => {
-    const activeBathrooms = space === 'kitchen' ? 0 : bathroomCount;
-    const activeKitchens = space === 'bathroom' ? 0 : kitchenCount;
+    const pointCount = (room: 'bathroom' | 'kitchen') =>
+      CALC_POINTS.filter((p) => p.room === room).reduce((n, p) => n + (points[p.id] ?? 0), 0);
+    const byPoints = mode === 'points';
+    const activeBathrooms = byPoints || space === 'kitchen' ? 0 : bathroomCount;
+    const activeKitchens = byPoints || space === 'bathroom' ? 0 : kitchenCount;
+    const bathPoints = byPoints ? pointCount('bathroom') : 0;
+    const kitchenPoints = byPoints ? pointCount('kitchen') : 0;
 
-    const bathUnit =
-      scope === 'rough_in' ? pricing.bathroomRoughIn : pricing.bathroomFullFinishing;
-    const kitchenUnit =
-      scope === 'rough_in' ? pricing.kitchenRoughIn : pricing.kitchenFullFinishing;
+    // سعر التشطيب فقط = سعر (تأسيس وتشطيب) ناقص سعر التأسيس
+    const unit = (rough: number, full: number) =>
+      scope === 'rough_in' ? rough : scope === 'finishing_only' ? Math.max(0, full - rough) : full;
+    const bathUnit = unit(pricing.bathroomRoughIn, pricing.bathroomFullFinishing);
+    const kitchenUnit = unit(pricing.kitchenRoughIn, pricing.kitchenFullFinishing);
 
     const propMultipliers: Record<PropertyType, number> = {
       apartment: pricing.apartmentMultiplier,
@@ -73,16 +87,36 @@ export function FinishingCalculatorPage({
       luxury: pricing.luxuryMultiplier,
     };
 
-    const base = activeBathrooms * bathUnit + activeKitchens * kitchenUnit;
-    const tierFactor = scope === 'full_finishing' ? tierMultipliers[tier] : 1;
+    // في الحساب بالنقاط: الحمام القياسي 4 نقاط والمطبخ نقطتين
+    const bathBase = byPoints ? (bathPoints * bathUnit) / 4 : activeBathrooms * bathUnit;
+    const kitchenBase = byPoints ? (kitchenPoints * kitchenUnit) / 2 : activeKitchens * kitchenUnit;
+    const base = bathBase + kitchenBase;
+    const tierFactor = scope !== 'rough_in' ? tierMultipliers[tier] : 1;
     const propFactor = propMultipliers[propertyType];
 
-    const minPrice = Math.round((base * tierFactor * propFactor) / 100) * 100;
-    const maxPrice = Math.round((minPrice * pricing.maxSpreadFactor) / 100) * 100;
+    const workMin = Math.round((base * tierFactor * propFactor) / 100) * 100;
+    const workMax = Math.round((workMin * pricing.maxSpreadFactor) / 100) * 100;
+    const chosen = CALC_ADDONS.filter((a) => addons.includes(a.id));
+    const extra = chosen.reduce((n, a) => n + (a.price ?? 0), 0);
+    const minPrice = workMin + extra;
+    const maxPrice = workMax + extra;
 
-    const totalUnits = activeBathrooms + activeKitchens;
-    const daysMin = scope === 'rough_in' ? Math.max(2, totalUnits * 2) : Math.max(4, totalUnits * 4);
-    const daysMax = daysMin + (scope === 'rough_in' ? 2 : 4);
+    const money = (n: number) => `${Math.round(n).toLocaleString('ar-EG')} ج.م`;
+    const factor = tierFactor * propFactor;
+    const details: [string, string][] = [];
+    if (bathBase > 0) {
+      details.push([byPoints ? `نقاط الحمام (${bathPoints})` : `الحمامات (${activeBathrooms} × ${money(bathUnit * factor)})`, money(bathBase * factor)]);
+    }
+    if (kitchenBase > 0) {
+      details.push([byPoints ? `نقاط المطبخ (${kitchenPoints})` : `المطابخ (${activeKitchens} × ${money(kitchenUnit * factor)})`, money(kitchenBase * factor)]);
+    }
+    for (const a of chosen) details.push([a.label, a.price === null ? 'بعد المعاينة' : money(a.price)]);
+
+    const totalUnits = byPoints
+      ? Math.ceil(bathPoints / 4 + kitchenPoints / 2)
+      : activeBathrooms + activeKitchens;
+    const daysMin = scope !== 'full_finishing' ? Math.max(2, totalUnits * 2) : Math.max(4, totalUnits * 4);
+    const daysMax = daysMin + (scope !== 'full_finishing' ? 2 : 4);
 
     return {
       minPrice,
@@ -90,8 +124,12 @@ export function FinishingCalculatorPage({
       estimatedTime: `${daysMin} إلى ${daysMax} أيام عمل`,
       activeBathrooms,
       activeKitchens,
+      bathPoints,
+      kitchenPoints,
+      details,
+      empty: base === 0,
     };
-  }, [space, scope, propertyType, tier, bathroomCount, kitchenCount, pricing]);
+  }, [space, scope, propertyType, tier, bathroomCount, kitchenCount, pricing, mode, points, addons]);
 
   const handleApply = () => {
     const parts: string[] = [];
@@ -101,8 +139,14 @@ export function FinishingCalculatorPage({
     if (calculation.activeKitchens > 0) {
       parts.push(`مطابخ: ${calculation.activeKitchens}`);
     }
+    if (mode === 'points') {
+      parts.push(
+        CALC_POINTS.filter((p) => points[p.id]).map((p) => `${p.label}: ${points[p.id]}`).join('، ')
+      );
+    }
+    for (const a of CALC_ADDONS) if (addons.includes(a.id)) parts.push(a.label);
     parts.push(FINISH_SCOPE_LABELS[scope]);
-    if (scope === 'full_finishing') {
+    if (scope !== 'rough_in') {
       parts.push(`مستوى ${FINISH_TIER_LABELS[tier]}`);
     }
     parts.push(PROPERTY_LABELS[propertyType]);
@@ -110,9 +154,10 @@ export function FinishingCalculatorPage({
       `${calculation.minPrice.toLocaleString('ar-EG')}–${calculation.maxPrice.toLocaleString('ar-EG')} ج.م`
     );
 
-    const serviceId = space === 'kitchen' ? 'kitchen-plumbing' : 'bathroom-finishing';
-    const serviceTitle =
-      space === 'kitchen' ? 'تأسيس وتشطيب المطابخ' : 'تأسيس وتشطيب الحمامات';
+    const kitchenOnly =
+      mode === 'points' ? calculation.bathPoints === 0 : space === 'kitchen';
+    const serviceId = kitchenOnly ? 'kitchen-plumbing' : 'bathroom-finishing';
+    const serviceTitle = `${FINISH_SCOPE_LABELS[scope]} ${kitchenOnly ? 'المطابخ' : 'الحمامات'}`;
 
     onApplyEstimate({
       serviceId,
@@ -150,8 +195,33 @@ export function FinishingCalculatorPage({
         </div>
 
         <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 sm:p-8 space-y-6">
+          <div className="grid grid-cols-2 gap-2 p-1 bg-[#E9EEF3] rounded-lg">
+            {([['rooms', 'بعدد الحمامات والمطابخ'], ['points', 'بعدد النقاط']] as const).map(([k, label]) => (
+              <button key={k} type="button" onClick={() => setMode(k)}
+                className={`py-2.5 px-1 text-xs sm:text-sm font-medium rounded-md cursor-pointer ${
+                  mode === k ? 'bg-white shadow-sm' : 'text-[#526071]'
+                }`}>
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {mode === 'points' && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {CALC_POINTS.map((p) => (
+                <label key={p.id} className="text-xs font-bold">
+                  {p.label}
+                  <input type="number" min={0} max={30} inputMode="numeric" placeholder="0"
+                    className="block w-full h-11 mt-1 px-3 bg-[#F7F8FA] border border-[#CBD5E1] rounded-lg text-sm"
+                    value={points[p.id] || ''}
+                    onChange={(e) => setPoints({ ...points, [p.id]: Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0))) })} />
+                </label>
+              ))}
+            </div>
+          )}
+
           {/* Space selector */}
-          <div>
+          <div className={mode === 'points' ? 'hidden' : ''}>
             <span className="block font-display text-sm font-bold text-[#0B192C] mb-2.5">
               نطاق العمل
             </span>
@@ -184,13 +254,13 @@ export function FinishingCalculatorPage({
             <span className="block font-display text-sm font-bold text-[#0B192C] mb-2.5">
               مرحلة التنفيذ
             </span>
-            <div className="grid grid-cols-2 gap-2 p-1 bg-[#E9EEF3] rounded-lg">
-              {(['rough_in', 'full_finishing'] as FinishScope[]).map((item) => (
+            <div className="grid grid-cols-3 gap-2 p-1 bg-[#E9EEF3] rounded-lg">
+              {(['rough_in', 'finishing_only', 'full_finishing'] as FinishScope[]).map((item) => (
                 <button
                   key={item}
                   type="button"
                   onClick={() => setScope(item)}
-                  className={`py-2.5 px-3 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`py-2.5 px-1 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer ${
                     scope === item
                       ? 'bg-white text-[#0B192C] shadow-sm'
                       : 'text-[#526071] hover:text-[#0B192C]'
@@ -203,7 +273,7 @@ export function FinishingCalculatorPage({
           </div>
 
           {/* Counters */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className={mode === 'points' ? 'hidden' : 'grid grid-cols-1 sm:grid-cols-2 gap-4'}>
             {space !== 'kitchen' && (
               <div>
                 <span className="block font-display text-sm font-bold text-[#0B192C] mb-2">
@@ -291,7 +361,7 @@ export function FinishingCalculatorPage({
           </div>
 
           {/* Finishing tier */}
-          {scope === 'full_finishing' && (
+          {scope !== 'rough_in' && (
             <div>
               <span className="block font-display text-sm font-bold text-[#0B192C] mb-2.5">
                 مستوى التشطيب
@@ -315,6 +385,22 @@ export function FinishingCalculatorPage({
             </div>
           )}
 
+          <div>
+            <span className="block font-display text-sm font-bold text-[#0B192C] mb-2">إضافات</span>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              {CALC_ADDONS.map((a) => (
+                <label key={a.id} className="flex items-center gap-2 p-2.5 border border-[#E2E8F0] rounded-lg cursor-pointer">
+                  <input type="checkbox" checked={addons.includes(a.id)}
+                    onChange={(e) => setAddons(e.target.checked ? [...addons, a.id] : addons.filter((x) => x !== a.id))} />
+                  <span>
+                    {a.label}
+                    {a.price !== null && ` (+${a.price.toLocaleString('ar-EG')} ج.م)`}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+
           {/* Result card */}
           <div className="pt-6 border-t border-[#E2E8F0] space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
@@ -334,6 +420,17 @@ export function FinishingCalculatorPage({
               </div>
             </div>
 
+            {calculation.details.length > 0 && (
+              <ul className="text-xs divide-y divide-[#E2E8F0] border-y border-[#E2E8F0]">
+                {calculation.details.map(([label, value]) => (
+                  <li key={label} className="py-2 flex justify-between gap-2">
+                    <span>{label}</span>
+                    <strong>{value}</strong>
+                  </li>
+                ))}
+              </ul>
+            )}
+
             <p className="text-xs text-[#526071] leading-relaxed">
               هذا السعر تقريبي لمساعدتك في التخطيط، ولا يشمل الأدوات الصحية الفاخرة أو
               السيراميك، ويتم تأكيد السعر النهائي مكتوباً بعد المعاينة على الطبيعة.
@@ -342,13 +439,39 @@ export function FinishingCalculatorPage({
             <button
               type="button"
               onClick={handleApply}
+              disabled={calculation.empty}
               className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-6 text-sm sm:text-base font-bold text-white bg-[#0369A1] hover:bg-[#075985] rounded-xl transition-colors cursor-pointer"
             >
               <span>اعتماد التقدير وتسجيل الطلب</span>
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             </button>
+
+            {!calculation.empty && (
+              <a
+                href={buildWhatsAppDirectUrl(
+                  `تقدير من حاسبة الماسة:\n${FINISH_SCOPE_LABELS[scope]} - ${PROPERTY_LABELS[propertyType]}\n` +
+                    calculation.details.map(([l, v]) => `- ${l}: ${v}`).join('\n') +
+                    `\nالإجمالي التقريبي: ${calculation.minPrice.toLocaleString('ar-EG')} – ${calculation.maxPrice.toLocaleString('ar-EG')} ج.م`
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-[#15803D] text-white text-sm font-bold"
+              >
+                <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                ابعت التقدير واتساب
+              </a>
+            )}
           </div>
         </div>
+
+        {mode === 'rooms' && (
+          <CalculatorMaterials
+            bathrooms={calculation.activeBathrooms}
+            kitchens={calculation.activeKitchens}
+            scope={scope}
+            onOpenStore={onOpenStore}
+          />
+        )}
 
         {/* Note for other services */}
         <div className="p-4 bg-white border border-[#E2E8F0] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm text-[#526071]">

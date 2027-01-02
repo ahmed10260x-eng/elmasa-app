@@ -1244,50 +1244,40 @@ service cloud.firestore {
     }
 
     match /app_settings/{settingId} {
-      // Dynamic calculator pricing and storefront visibility are public-read for customers.
-      allow get: if settingId == 'calculator_pricing' || settingId == 'storefront_visibility';
+      // Dynamic calculator pricing is public-read for customers and strictly super_admin-write.
+      allow get: if settingId == 'calculator_pricing';
       allow list: if false;
 
-      allow create, update: if (
-        settingId == 'calculator_pricing' &&
+      allow create, update: if settingId == 'calculator_pricing' &&
         isSuperAdmin() &&
         isValidCalculatorPricing(incoming()) &&
-        incoming().updatedAt == request.time
-      ) || (
-        settingId == 'storefront_visibility' &&
-        canManagePartners() &&
-        incoming().keys().hasAll(['visible', 'updatedAt']) &&
-        incoming().keys().hasOnly(['visible', 'updatedAt']) &&
-        incoming().visible is bool &&
-        incoming().updatedAt == request.time
-      );
+        incoming().updatedAt == request.time;
 
       allow delete: if false;
     }
 
-    match /tech_uids/{uid} {
-      allow get: if request.auth != null && request.auth.uid == uid;
-      allow create, update: if request.auth != null && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['technicianId'])
-        && isApprovedTechnician(request.resource.data.technicianId);
+    // دفتر التاجر الخاص: سعر الشراء وحسابات الآجل — صاحبه بس اللي يشوفه
+    match /partner_books/{uid}/costs/{productId} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid &&
+        request.resource.data.keys().hasOnly(['cost']) &&
+        request.resource.data.cost is number &&
+        request.resource.data.cost >= 0 && request.resource.data.cost <= 10000000;
+      allow delete: if request.auth != null && request.auth.uid == uid;
     }
-
-    match /customer_ratings/{requestId} {
-      allow read: if isAdmin() || (request.auth != null
-        && exists(/databases/$(database)/documents/tech_uids/$(request.auth.uid))
-        && isApprovedTechnician(get(/databases/$(database)/documents/tech_uids/$(request.auth.uid)).data.technicianId));
-      allow create: if request.auth != null
-        && request.resource.data.keys().hasOnly(['technicianId', 'phone', 'stars', 'tags', 'createdAt'])
-        && isApprovedTechnician(request.resource.data.technicianId)
-        && get(/databases/$(database)/documents/service_requests/$(requestId)).data.assignedTechnicianId == request.resource.data.technicianId
-        && get(/databases/$(database)/documents/service_requests/$(requestId)).data.status in ['completed', 'cancelled']
-        && get(/databases/$(database)/documents/service_requests/$(requestId)).data.phone == request.resource.data.phone
-        && request.resource.data.stars is int && request.resource.data.stars >= 1 && request.resource.data.stars <= 5
-        && request.resource.data.tags is list && request.resource.data.tags.size() <= 4
-        && request.resource.data.tags.hasOnly(['دفع في ميعاده', 'كان موجود في الميعاد', 'اتأخر في الدفع', 'لغى بعد ما الفني وصل'])
-        && request.resource.data.createdAt == request.time;
+    match /partner_books/{uid}/ledger/{entryId} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid &&
+        request.resource.data.keys().hasOnly(['customerName', 'phone', 'amount', 'note', 'createdAt']) &&
+        request.resource.data.customerName is string &&
+        request.resource.data.customerName.size() >= 2 && request.resource.data.customerName.size() <= 100 &&
+        request.resource.data.phone is string && request.resource.data.phone.size() <= 20 &&
+        request.resource.data.note is string && request.resource.data.note.size() <= 200 &&
+        request.resource.data.amount is number && request.resource.data.amount != 0 &&
+        request.resource.data.amount >= -10000000 && request.resource.data.amount <= 10000000 &&
+        request.resource.data.createdAt == request.time;
+      allow delete: if request.auth != null && request.auth.uid == uid;
     }
-
     match /technician_photos/{technicianId} {
       allow get: if true;
       allow create, update: if request.auth != null

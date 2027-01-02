@@ -2,7 +2,7 @@ export type ServiceCategory = 'all' | 'leak' | 'construction' | 'maintenance';
 
 export type PropertyType = 'apartment' | 'villa' | 'commercial';
 
-export type FinishScope = 'rough_in' | 'full_finishing';
+export type FinishScope = 'rough_in' | 'finishing_only' | 'full_finishing';
 
 export type FinishTier = 'economy' | 'standard' | 'luxury';
 
@@ -31,6 +31,7 @@ export type GovernorateOption = 'الغربية' | 'الدقهلية' | 'الغ�
 
 export type AppView =
   | 'home'
+  | 'guest'
   | 'store'
   | 'booking'
   | 'calculator'
@@ -344,6 +345,8 @@ export interface MerchantProduct {
   category: ProductCategory;
   title: string;
   description: string;
+  brand?: string;
+  catalogKey?: string;
   unit: string;
   price: number;
   stockQuantity?: number;
@@ -1162,6 +1165,7 @@ export const PROPERTY_LABELS: Record<PropertyType, string> = {
 
 export const FINISH_SCOPE_LABELS: Record<FinishScope, string> = {
   rough_in: 'تأسيس فقط',
+  finishing_only: 'تشطيب فقط',
   full_finishing: 'تأسيس وتشطيب كامل',
 };
 
@@ -1184,3 +1188,33 @@ export const REGISTRATION_STATUS_LABELS: Record<RegistrationStatus, string> = {
   approved: 'معتمد',
   rejected: 'مرفوض',
 };
+
+// نسبة طلبات الفنيين: لحد 600 ج (سعر الفني) رسوم ثابتة 50 ج، وفوق كده بالنسبة المئوية
+export const TECH_FLAT_LIMIT = 600;
+export const TECH_FLAT_FEE = 50;
+
+export function techCustomerPrice(net: number, rate: number): number {
+  if (rate <= 0 || net <= 0) return Math.max(0, Math.round(net));
+  return net <= TECH_FLAT_LIMIT
+    ? Math.round(net + TECH_FLAT_FEE)
+    : calculateCustomerPriceWithMarkup(net, rate);
+}
+
+// العكس: من المبلغ اللي العميل دفعه إلى صافي الفني ونصيب التطبيق
+export function techSplit(total: number, rate: number): { baseAmount: number; appShare: number } {
+  const clean = Math.max(0, Number(total) || 0);
+  if (rate > 0) {
+    if (clean <= TECH_FLAT_LIMIT + TECH_FLAT_FEE) {
+      const appShare = Math.min(TECH_FLAT_FEE, clean);
+      return { baseAmount: clean - appShare, appShare };
+    }
+    if (clean <= TECH_FLAT_LIMIT * (1 + rate / 100)) {
+      return { baseAmount: TECH_FLAT_LIMIT, appShare: clean - TECH_FLAT_LIMIT };
+    }
+  }
+  return extractBaseAndMarkup(clean, rate);
+}
+
+// الحسابات بتبدأ من التاريخ ده. اللي قبله محفوظ ومش داخل في الفلوس
+export const ACCOUNTS_START = '2027-01-01';
+export const isCounted = (r: { createdAt: string }) => r.createdAt >= ACCOUNTS_START;

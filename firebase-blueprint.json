@@ -399,16 +399,6 @@
         "economyMultiplier", "standardMultiplier", "luxuryMultiplier",
         "maxSpreadFactor", "updatedAt"
       ]
-    },
-    "StorefrontVisibility": {
-      "title": "StorefrontVisibility",
-      "description": "Public read, admin write toggle controlling whether the merchant storefront is visible to customers.",
-      "type": "object",
-      "properties": {
-        "visible": { "type": "boolean" },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["visible", "updatedAt"]
     }
   },
   "firestore": {
@@ -474,7 +464,7 @@
     },
     "/app_settings/{settingId}": {
       "schema": { "$ref": "#/entities/CalculatorPricing" },
-      "description": "Dynamic app configuration such as calculator_pricing and storefront_visibility (public read, admin write)."
+      "description": "Dynamic app configuration such as calculator_pricing (public read, super_admin write)."
     }
   }
 }
